@@ -9,19 +9,24 @@ import net.theresa.fancymc.feature.FeatureCategory
 import net.theresa.fancymc.feature.FeatureConfigCodec
 import net.theresa.fancymc.feature.FeatureHost
 import net.theresa.fancymc.feature.FeatureMeta
+import net.theresa.fancymc.feature.FeaturePage
 import net.theresa.fancymc.i18n.I18n
 import net.theresa.fancymc.render.UiIcon
+import net.theresa.fancymc.theme.ThemeManager
 import net.theresa.fancymc.ui.GuiTakeoverRouter
 import net.theresa.fancymc.ui.ScreenAdapter
 
 /**
- * FancyMinecraft 第 2 个正式插件化子功能：原版界面接管。
+ * FancyMinecraft 第 2 个正式插件化子功能：原版界面接管（多级子页面标杆示范）。
  *
- * 统一托管所有 Minecraft 原版界面的现代化重绘与热切换（第 1 期：标题屏幕），
- * 通过 [GuiTakeoverRouter] 拦截网关无侵入替换原版 Screen，可随时一键切回原版界面。
+ * 三级层级示例：
+ * - 第 1 层（一级领域）：`画面` 无框图标阵 → `界面`；
+ * - 第 2 层（功能根页）：`画面 / 界面` → 总开关 + 受支持界面子页入口列表；
+ * - 第 3 层（专项子页）：`画面 / 界面 / 标题屏幕` → 标题屏幕专属参数开关。
  */
 object VanillaGuiFeature : FancyFeature {
 	const val ID: String = "vanilla_gui"
+	const val PAGE_TITLE_SCREEN: String = "title_screen"
 
 	override val meta: FeatureMeta = FeatureMeta(
 		id = ID,
@@ -66,6 +71,17 @@ object VanillaGuiFeature : FancyFeature {
 		GuiTakeoverRouter.register(TitleScreenAdapter)
 	}
 
+	override fun subPages(): List<FeaturePage> = listOf(
+		FeaturePage(
+			id = PAGE_TITLE_SCREEN,
+			titleKey = "fancyminecraft.feature.vanilla_gui.page.title",
+			summaryKey = "fancyminecraft.feature.vanilla_gui.page.title_summary",
+			icon = UiIcon.WIDGET,
+			keywordKeys = listOf("fancyminecraft.feature.vanilla_gui.page.title_keywords"),
+			buildContent = { root, host -> buildTitleScreenSettings(root, host) },
+		),
+	)
+
 	override fun buildSettings(root: UiBuilder, host: FeatureHost) {
 		// 1. 界面接管总控
 		root.section(
@@ -80,7 +96,26 @@ object VanillaGuiFeature : FancyFeature {
 			)
 		}
 
-		// 2. 标题屏幕专项设置
+		// 2. 二级子页面导航入口（钻入后形成：画面 / 界面 / 标题屏幕 三级面包屑）
+		root.section(
+			header = I18n.tr("fancyminecraft.feature.vanilla_gui.section.screens"),
+			footer = I18n.tr("fancyminecraft.feature.vanilla_gui.section.screens_footer"),
+		) {
+			val statusText = I18n.tr(
+				if (VanillaGuiConfig.replaceTitleScreen) "fancyminecraft.common.on" else "fancyminecraft.common.off",
+			)
+			navRow(
+				title = I18n.tr("fancyminecraft.feature.vanilla_gui.page.title"),
+				value = statusText,
+				icon = UiIcon.WIDGET,
+				iconBg = ThemeManager.current.accent,
+			) {
+				host.pushSubPage(PAGE_TITLE_SCREEN)
+			}
+		}
+	}
+
+	private fun buildTitleScreenSettings(root: UiBuilder, host: FeatureHost) {
 		root.section(
 			header = I18n.tr("fancyminecraft.feature.vanilla_gui.section.title"),
 			footer = I18n.tr("fancyminecraft.feature.vanilla_gui.section.title_footer"),

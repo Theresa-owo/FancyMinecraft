@@ -50,7 +50,7 @@ import net.theresa.fancymc.font.HdFontConfig
 import net.theresa.fancymc.font.HdFontEngine
 import net.theresa.fancymc.font.SkylineAtlasPacker
 import net.theresa.fancymc.hub.FeatureCategoryGrid
-import net.theresa.fancymc.hub.FeatureOverviewTile
+import net.theresa.fancymc.hub.FramelessFeatureTile
 import net.theresa.fancymc.hub.HubLayout
 import net.theresa.fancymc.hub.HubSearchEngine
 import net.theresa.fancymc.hub.OverviewPage
@@ -550,14 +550,14 @@ class UiCoreTest {
 		assertEquals(4, fontCol.children.size, "字体详情页应包含 4 个结构化分组（字体/渲染/微调/预览）")
 		assertEquals(7, personalizationCol.children.size, "个性化页面应由 7 个独立解耦分段装配而成")
 
-		// 验证图标型总览磁贴渲染、点击卡片进入详情与点击右上角开关不触发跳转
+		// 验证无框悬浮图标阵渲染、左键单击进入详情与右键单击快捷切换
 		val firstGrid = overviewCol.children.first() as FeatureCategoryGrid
-		val gridContainer = firstGrid.children.first() as ContainerNode
-		val firstTile = gridContainer.children.first() as FeatureOverviewTile
+		val gridContainer = firstGrid.children.last() as ContainerNode
+		val firstTile = gridContainer.children.first() as FramelessFeatureTile
 		firstGrid.layout(Rect(0f, 0f, 440f, firstGrid.measureHeight(440f)))
 		firstGrid.render(ctx)
-		assertTrue(firstTile.mouseClicked(ctx, firstTile.bounds.centerX.toDouble(), firstTile.bounds.centerY.toDouble(), UiInput.LEFT_BUTTON))
-		assertTrue(firstTile.mouseReleased(ctx, firstTile.bounds.centerX.toDouble(), firstTile.bounds.centerY.toDouble(), UiInput.LEFT_BUTTON))
+		assertTrue(firstTile.mouseClicked(ctx, firstTile.bounds.centerX.toDouble(), firstTile.bounds.y + 24.0, UiInput.LEFT_BUTTON))
+		assertTrue(firstTile.mouseReleased(ctx, firstTile.bounds.centerX.toDouble(), firstTile.bounds.y + 24.0, UiInput.LEFT_BUTTON))
 		assertEquals(NativeFontFeature.ID, navigatedFeature)
 
 		// 动态插件扩展性验证：注册一个临时新功能，无需改任何管理页面代码即自动进入总览与 HUD 图层
@@ -612,8 +612,8 @@ class UiCoreTest {
 		val overviewCol = Column(gap = UiTokens.SECTION_GAP)
 		OverviewPage.build(UiBuilder(overviewCol), host)
 		val visualGrid = overviewCol.children.first() as FeatureCategoryGrid
-		val tiles = (visualGrid.children.first() as ContainerNode).children
-		assertTrue(tiles.size >= 2, "总览网格应自动包含字体与界面两枚图标磁贴: ${tiles.size}")
+		val tiles = (visualGrid.children.last() as ContainerNode).children
+		assertTrue(tiles.size >= 2, "总览网格应自动包含字体与界面两枚无框图标单元: ${tiles.size}")
 
 		// 2. 配置编解码往返一致
 		val gson = Gson()
