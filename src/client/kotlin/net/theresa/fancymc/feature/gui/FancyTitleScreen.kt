@@ -630,8 +630,23 @@ class FancyTitleScreen : FancyScreenBase(
 		)
 		r.popPose()
 
-		// 3. 右上角精巧 FPS 胶囊
+		// 3. 右上角精巧 FPS 毛玻璃胶囊（垫一层通透悬浮微玻璃，确保在亮蓝天/白云全景上依然高对比清晰）
 		if (VanillaGuiConfig.titleShowFpsBadge) {
+			val fb = fpsBadge.bounds
+			UiTokens.drawFrostedPanel(
+				r = r,
+				x = fb.x,
+				y = fb.y,
+				w = fb.width,
+				h = fb.height,
+				radius = t.controlRadius,
+				theme = t,
+				alphaMul = alphaMul * 0.92f,
+				density = 0.82f,
+				elevation = 3f,
+				shadowAlphaMul = 0.40f,
+				borderAlphaMul = 0.60f,
+			)
 			fpsBadge.alphaMultiplier = alphaMul
 			fpsBadge.render(ctx)
 		}

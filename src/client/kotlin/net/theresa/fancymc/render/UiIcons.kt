@@ -226,21 +226,23 @@ object UiIcons {
 			min(min(e1, e2), e3)
 		}
 		UiIcon.GLOBE -> {
-			// 多人游戏地球：外圆环 + 水平赤道 + 纵向双弧经线
-			val outer = abs(hypot(x, y) - 0.64f) - 0.085f
-			val equator = sdSegment(x, y, -0.60f, 0f, 0.60f, 0f, 0.072f)
-			val meridian = abs(hypot(x * 1.95f, y) - 0.64f) * 0.55f - 0.072f
-			val clippedMeridian = max(meridian, sdCircle(x, y, 0.66f))
-			min(min(outer, equator), clippedMeridian)
+			// 多人游戏双人联机图标（与底部语言地球图标清晰区分）：主用户居中偏左 + 副用户靠右肩后
+			val head1 = abs(sdCircle(x + 0.16f, y + 0.28f, 0.22f)) - 0.082f
+			val body1 = max(abs(sdCircle(x + 0.16f, y - 0.50f, 0.44f)) - 0.082f, y - 0.56f)
+			val body1Clipped = max(body1, -(y - 0.06f))
+			val head2 = abs(sdCircle(x - 0.34f, y + 0.20f, 0.16f)) - 0.076f
+			val body2 = max(abs(sdCircle(x - 0.34f, y - 0.48f, 0.34f)) - 0.076f, y - 0.52f)
+			val body2Clipped = max(max(body2, -(y - 0.10f)), -(x - 0.10f))
+			min(min(head1, body1Clipped), min(head2, body2Clipped))
 		}
 		UiIcon.CLOUD -> {
-			// 极简现代单线云廓（代表 Realms 云端服务器）
-			val leftLobe = sdCircle(x + 0.34f, y + 0.12f, 0.28f)
-			val topLobe = sdCircle(x - 0.04f, y - 0.14f, 0.38f)
-			val rightLobe = sdCircle(x - 0.38f, y + 0.14f, 0.25f)
-			val baseBox = sdRoundedBox(x - 0.02f, y + 0.24f, 0.42f, 0.16f, 0.12f)
-			val union = min(min(leftLobe, topLobe), min(rightLobe, baseBox))
-			abs(union) - 0.082f
+			// 经典平底上拱单线云廓（y = -1 为顶、y = +1 为底：顶峰在上 y=-0.14，平底在下 y=+0.19）
+			val cLeft = sdCircle(x + 0.34f, y - 0.10f, 0.23f)
+			val cTop = sdCircle(x + 0.02f, y + 0.14f, 0.34f)
+			val cRight = sdCircle(x - 0.36f, y - 0.12f, 0.21f)
+			val cBase = sdRoundedBox(x, y - 0.19f, 0.37f, 0.14f, 0.07f)
+			val union = min(min(cLeft, cTop), min(cRight, cBase))
+			abs(union) - 0.080f
 		}
 		UiIcon.ACCESSIBILITY -> {
 			// 极简无障碍通用徽标：头部圆点 + 舒展双臂 + 稳固双腿
