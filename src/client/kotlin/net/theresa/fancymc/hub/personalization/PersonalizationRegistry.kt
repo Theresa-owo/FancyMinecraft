@@ -65,8 +65,8 @@ object PersonalizationRegistry {
 			},
 			anchor = anchor,
 			placement = placement,
-			minWidth = 116f,
-			maxWidth = 152f,
+			minWidth = 104f,
+			maxWidth = 148f,
 		).show(host.interactionContext(), owner)
 	}
 

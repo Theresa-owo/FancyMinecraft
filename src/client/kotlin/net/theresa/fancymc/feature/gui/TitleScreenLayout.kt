@@ -301,3 +301,68 @@ internal class TitleNavLink(
 		return true
 	}
 }
+
+/**
+ * 底部悬浮玻璃 Dock 专属无框单色图标按钮。
+ *
+ * 常态零多余内嵌方框（杜绝玻璃壳内再套 5 个小方块的「框中框」感），
+ * 悬停时柔和淡现同心中性微光底，退出按钮悬停柔和呈现危险警示色。
+ */
+internal class TitleDockIconButton(
+	val icon: UiIcon,
+	val hoverDanger: Boolean = false,
+	val accentTint: Boolean = false,
+	var onClick: (() -> Unit)? = null,
+) : UiNode() {
+	private val dockHoverAnim = AnimatedFloat(0f, UiTokens.HOVER_SPEED)
+	private val dockPressAnim = AnimatedFloat(0f, UiTokens.PRESS_SPEED)
+	private var dockPressed = false
+	var alphaMultiplier: Float = 1f
+
+	override fun measureHeight(availableWidth: Float): Float = TitleScreenLayout.DOCK_BTN_SIZE
+
+	override fun onRender(ctx: UiContext) {
+		val r = ctx.renderer
+		val t = ctx.theme
+		val hovered = isInteractiveAt(ctx, ctx.mouseX, ctx.mouseY)
+		dockHoverAnim.setTarget(if (hovered) 1f else 0f)
+		dockPressAnim.setTarget(if (dockPressed && hovered) 1f else 0f)
+		val hp = dockHoverAnim.update(ctx.deltaSeconds, ctx.reducedMotion).coerceIn(0f, 1f)
+		val pp = dockPressAnim.update(ctx.deltaSeconds, ctx.reducedMotion).coerceIn(0f, 1f)
+		val dim = (if (enabled) 1f else UiTokens.DISABLED_ALPHA) * alphaMultiplier.coerceIn(0f, 1f)
+
+		val box = UiTokens.snapRectToPixels(bounds.x, bounds.y, bounds.width, bounds.height)
+		if (hp > 0.02f || pp > 0.02f) {
+			val fillCol = when {
+				hoverDanger -> ColorUtil.withAlpha(t.danger, ((if (t.lightTheme) 26 else 42) * hp + 20 * pp).toInt())
+				t.lightTheme -> ColorUtil.withAlpha(0xFF0F172A.toInt(), (16 * hp + 12 * pp).toInt())
+				else -> ColorUtil.withAlpha(0xFFFFFFFF.toInt(), (24 * hp + 16 * pp).toInt())
+			}
+			r.drawSquircleRect(box.x, box.y, box.width, box.height, t.controlRadius, ColorUtil.multiplyAlpha(fillCol, dim))
+		}
+
+		val softAccent = if (t.lightTheme) t.accent else ColorUtil.mix(t.accent, 0xFFFFFFFF.toInt(), 0.22f)
+		val iconCol = when {
+			hoverDanger -> ColorUtil.mix(t.textSecondary, t.danger, hp)
+			accentTint -> ColorUtil.mix(softAccent, t.textPrimary, hp * 0.20f)
+			else -> ColorUtil.mix(t.textSecondary, t.textPrimary, 0.40f + 0.60f * hp)
+		}
+		val iconScale = 1f - pp * 0.06f
+		r.drawIcon(icon, box.centerX, box.centerY, 10.6f * iconScale, ColorUtil.multiplyAlpha(iconCol, dim))
+	}
+
+	override fun mouseClicked(ctx: UiContext, mouseX: Double, mouseY: Double, button: Int): Boolean {
+		if (!UiInput.isLeftButton(button) || !isInteractiveAt(ctx, mouseX, mouseY)) return false
+		dockPressed = true
+		return true
+	}
+
+	override fun mouseReleased(ctx: UiContext, mouseX: Double, mouseY: Double, button: Int): Boolean {
+		if (!UiInput.isLeftButton(button) || !dockPressed) return false
+		dockPressed = false
+		if (isInteractiveAt(ctx, mouseX, mouseY)) {
+			onClick?.invoke()
+		}
+		return true
+	}
+}

@@ -47,7 +47,7 @@ class FramelessFeatureTile(
 	}
 
 	init {
-		preferredHeight = 96f
+		preferredHeight = 90f
 	}
 
 	override fun measureHeight(availableWidth: Float): Float = preferredHeight
@@ -63,8 +63,8 @@ class FramelessFeatureTile(
 	}
 
 	private fun computeActionRects(box: Rect): Pair<Rect, Rect> {
-		val actionH = 15.5f
-		val actionY = box.bottom - actionH - 6.5f
+		val actionH = 15f
+		val actionY = box.bottom - actionH - 5.5f
 		val availW = (box.width - 12f).coerceAtLeast(52f)
 		if (!feature.meta.supportsToggle) {
 			val sw = availW.coerceAtMost(58f)
@@ -171,7 +171,8 @@ class FramelessFeatureTile(
 
 		// 4. 居中功能名（严格锁定 BODY_MEDIUM，绝不因悬停切换字重产生偏移）
 		val innerW = (box.width - 12f).coerceAtLeast(36f)
-		val titleY = iconY + iconSize + 7.5f
+		val titleY = iconY + iconSize + 6.5f
+		val titleLineH = r.styledLineHeight(TextStyle.BODY_MEDIUM)
 		val titleCol = ColorUtil.lerp(t.textSecondary, t.textPrimary, 0.35f + 0.65f * maxOf(onP, hp))
 		r.drawCenteredStyledText(
 			ctx.ellipsize(feature.meta.localizedTitle(), innerW),
@@ -181,7 +182,7 @@ class FramelessFeatureTile(
 			titleCol,
 		)
 
-		// 5. 底部双态区域：常态展示轻柔状态词，悬停交叉淡变为紧凑双微动作 [关闭/开启] · [设置]
+		// 5. 底部双态区域：常态紧贴标题下方展示轻柔状态词，悬停交叉淡变为紧凑双微动作 [关闭/开启] · [设置]
 		val capLineH = r.styledLineHeight(TextStyle.CAPTION)
 		val statusAlpha = (1f - hp * 1.45f).coerceIn(0f, 1f)
 		if (statusAlpha > 0.02f) {
@@ -195,7 +196,7 @@ class FramelessFeatureTile(
 			} else {
 				ColorUtil.multiplyAlpha(t.textMuted, statusAlpha * 0.90f)
 			}
-			val statusY = box.bottom - 14.5f - (capLineH - 8f) * 0.25f
+			val statusY = titleY + titleLineH + 4.5f
 			r.drawCenteredStyledText(statusText, box.centerX, statusY, TextStyle.CAPTION, statusCol)
 		}
 

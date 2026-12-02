@@ -15,7 +15,6 @@ import net.minecraft.client.gui.screens.options.OptionsScreen
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen
 import net.minecraft.network.chat.Component
 import net.theresa.fancymc.animation.AnimatedFloat
-import net.theresa.fancymc.components.FancyButton
 import net.theresa.fancymc.components.FancyPopoverMenu
 import net.theresa.fancymc.components.ToastManager
 import net.theresa.fancymc.config.FancyConfig
@@ -54,11 +53,11 @@ class FancyTitleScreen : FancyScreenBase(Component.translatable("narrator.screen
 	private lateinit var optionsLink: TitleNavLink
 	private lateinit var managerLink: TitleNavLink
 
-	private lateinit var languageBtn: FancyButton
-	private lateinit var accessibilityBtn: FancyButton
-	private lateinit var themeBtn: FancyButton
-	private lateinit var dockManagerBtn: FancyButton
-	private lateinit var quitBtn: FancyButton
+	private lateinit var languageBtn: TitleDockIconButton
+	private lateinit var accessibilityBtn: TitleDockIconButton
+	private lateinit var themeBtn: TitleDockIconButton
+	private lateinit var dockManagerBtn: TitleDockIconButton
+	private lateinit var quitBtn: TitleDockIconButton
 
 	private var copyrightHovered = false
 	private val copyrightHoverAnim = AnimatedFloat(0f, UiTokens.HOVER_SPEED)
@@ -160,30 +159,24 @@ class FancyTitleScreen : FancyScreenBase(Component.translatable("narrator.screen
 			minecraft.gui.setScreen(FancyManagerScreen(this))
 		}
 
-		languageBtn = FancyButton(
-			text = "",
-			variant = FancyButton.Variant.PLAIN,
-			leadingIcon = UiIcon.LANGUAGE,
+		languageBtn = TitleDockIconButton(
+			icon = UiIcon.LANGUAGE,
 		) {
 			minecraft.gui.setScreen(LanguageSelectScreen(this, minecraft.options, minecraft.languageManager))
 		}.apply {
 			tooltip = I18n.tr("fancyminecraft.title_screen.tooltip_language")
 		}
 
-		accessibilityBtn = FancyButton(
-			text = "",
-			variant = FancyButton.Variant.PLAIN,
-			leadingIcon = UiIcon.ACCESSIBILITY,
+		accessibilityBtn = TitleDockIconButton(
+			icon = UiIcon.ACCESSIBILITY,
 		) {
 			minecraft.gui.setScreen(AccessibilityOptionsScreen(this, minecraft.options))
 		}.apply {
 			tooltip = I18n.tr("fancyminecraft.title_screen.tooltip_accessibility")
 		}
 
-		themeBtn = FancyButton(
-			text = "",
-			variant = FancyButton.Variant.PLAIN,
-			leadingIcon = UiIcon.APPEARANCE,
+		themeBtn = TitleDockIconButton(
+			icon = UiIcon.APPEARANCE,
 		) {
 			PersonalizationRegistry.showThemePopover(
 				host = popoverHost,
@@ -195,20 +188,17 @@ class FancyTitleScreen : FancyScreenBase(Component.translatable("narrator.screen
 			tooltip = I18n.tr("fancyminecraft.app.tooltip_theme")
 		}
 
-		dockManagerBtn = FancyButton(
-			text = "",
-			variant = FancyButton.Variant.PLAIN,
-			leadingIcon = UiIcon.SPARKLE,
+		dockManagerBtn = TitleDockIconButton(
+			icon = UiIcon.SPARKLE,
+			accentTint = true,
 		) {
 			minecraft.gui.setScreen(FancyManagerScreen(this))
 		}.apply {
 			tooltip = I18n.tr("key.fancyminecraft.open_manager")
 		}
 
-		quitBtn = FancyButton(
-			text = "",
-			variant = FancyButton.Variant.PLAIN,
-			leadingIcon = UiIcon.POWER,
+		quitBtn = TitleDockIconButton(
+			icon = UiIcon.POWER,
 			hoverDanger = true,
 		) {
 			minecraft.stop()
@@ -243,7 +233,7 @@ class FancyTitleScreen : FancyScreenBase(Component.translatable("narrator.screen
 		add(managerLink)
 	}
 
-	private fun dockButtons(): List<FancyButton> = buildList {
+	private fun dockButtons(): List<TitleDockIconButton> = buildList {
 		if (!this@FancyTitleScreen::languageBtn.isInitialized) return@buildList
 		add(languageBtn)
 		add(accessibilityBtn)

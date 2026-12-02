@@ -76,7 +76,12 @@ class FancyPopoverMenu(
 			minWidth = minWidth,
 			maxWidth = maxWidth,
 			measureLabel = { text, selected ->
-				ctx.renderer.styledTextWidth(text, if (selected) TextStyle.BODY_MEDIUM else TextStyle.BODY)
+				val renderer = ctx.rendererOrNull
+				if (renderer != null) {
+					renderer.styledTextWidth(text, if (selected) TextStyle.BODY_MEDIUM else TextStyle.BODY)
+				} else {
+					FancyButton.estimateBodyWidth(text)
+				}
 			},
 		)
 
@@ -333,11 +338,11 @@ class FancyPopoverMenu(
 	}
 
 	companion object {
-		const val ROW_H = 23f
+		const val ROW_H = 22f
 		const val SEPARATOR_H = 7f
 		const val ITEM_PAD_X = 7.5f
 		const val LEADING_SLOT_W = 15.5f
-		const val CHECK_SLOT_W = 16f
+		const val CHECK_SLOT_W = 15f
 		const val ANCHOR_GAP = 5f
 		const val EDGE_MARGIN = 8f
 

@@ -1101,6 +1101,24 @@ class UiCoreTest {
 		}
 
 		val overlays = OverlayManager()
+		// 模拟真实点击阶段：UiContext.rendererOrNull == null 时打开气泡菜单绝不抛异常
+		val clickStageCtx = UiContext(
+			rendererOrNull = null,
+			theme = UiTheme.DARK,
+			overlays = overlays,
+			toasts = ToastManager(),
+			deltaSeconds = 0.016f,
+			mouseX = topAnchor.centerX.toDouble(),
+			mouseY = topAnchor.centerY.toDouble(),
+			screenWidth = 800,
+			screenHeight = 500,
+			reducedMotion = true,
+			pointerAllowed = true,
+			focusedNode = null,
+		)
+		FancyPopoverMenu(entries, topAnchor, FancyPopoverMenu.Placement.BELOW_RIGHT).show(clickStageCtx, "test_popover")
+		assertTrue(overlays.hasActivePopup)
+
 		val openCtx = UiContext(
 			rendererOrNull = inspector,
 			theme = UiTheme.DARK,
@@ -1115,8 +1133,6 @@ class UiCoreTest {
 			pointerAllowed = true,
 			focusedNode = null,
 		)
-		FancyPopoverMenu(entries, topAnchor, FancyPopoverMenu.Placement.BELOW_RIGHT).show(openCtx, "test_popover")
-		assertTrue(overlays.hasActivePopup)
 		overlays.render(openCtx)
 
 		// 悬停在第 0 行未选中项「浅色」时必须保持 BODY；只有持久化选中项「深色」才为 BODY_MEDIUM
