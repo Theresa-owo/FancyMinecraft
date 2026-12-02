@@ -13,6 +13,7 @@ import net.theresa.fancymc.components.FancyCard
 import net.theresa.fancymc.components.FancyColorPicker
 import net.theresa.fancymc.components.FancyDropdown
 import net.theresa.fancymc.components.FancyGroupedSection
+import net.theresa.fancymc.components.FancyPopoverMenu
 import net.theresa.fancymc.components.FancySegmentedControl
 import net.theresa.fancymc.components.FancySlider
 import net.theresa.fancymc.components.FancySwitch
@@ -52,6 +53,8 @@ import net.theresa.fancymc.font.SkylineAtlasPacker
 import net.theresa.fancymc.hub.FeatureCategoryGrid
 import net.theresa.fancymc.hub.FramelessFeatureTile
 import net.theresa.fancymc.hub.HubLayout
+import net.theresa.fancymc.hub.HubNavStack
+import net.theresa.fancymc.hub.HubRoute
 import net.theresa.fancymc.hub.HubSearchEngine
 import net.theresa.fancymc.hub.OverviewPage
 import net.theresa.fancymc.hub.personalization.PersonalizationRegistry
@@ -1039,6 +1042,196 @@ class UiCoreTest {
 		} finally {
 			FancyConfig.windowMaterial = prevMaterial
 			FancyConfig.blurStrength = prevStrength
+		}
+	}
+
+	@Test
+	fun popoverMenuComputesCompactBoundsAutoFlipsAndKeepsZeroHoverWeightShift() {
+		var picked = ""
+		val entries = listOf(
+			FancyPopoverMenu.MenuItem("浅色", selected = false, swatchArgb = 0xFFF4F6FA.toInt()) { picked = "light" },
+			FancyPopoverMenu.MenuItem("深色", selected = true, swatchArgb = 0xFF262D3B.toInt()) { picked = "dark" },
+			FancyPopoverMenu.MenuItem("午夜", selected = false, swatchArgb = 0xFF0A0F1A.toInt()) { picked = "midnight" },
+		)
+
+		// 1. 顶栏正常下方右对齐：宽度精巧紧凑（112..156px，远瘦于旧 204px ActionSheet）
+		val topAnchor = Rect(520f, 36f, 64f, 20f)
+		val below = FancyPopoverMenu.computeLayout(entries, topAnchor, 800, 500, FancyPopoverMenu.Placement.BELOW_RIGHT)
+		assertFalse(below.opensUpward)
+		assertTrue(below.menuRect.width in 112f..156f, "气泡菜单应紧凑收敛: ${below.menuRect.width}")
+		assertEquals(topAnchor.right, below.menuRect.right, 1f)
+		assertTrue(below.menuRect.y >= topAnchor.bottom)
+
+		// 2. 底部空间不足时 BELOW_RIGHT 自动向上翻转；底部 Dock 使用 ABOVE_CENTER 向上贴合展开
+		val bottomAnchor = Rect(360f, 466f, 20f, 20f)
+		val flipped = FancyPopoverMenu.computeLayout(entries, bottomAnchor, 800, 500, FancyPopoverMenu.Placement.BELOW_RIGHT)
+		assertTrue(flipped.opensUpward, "贴近底边时应自动向上翻转防止裁剪")
+		assertTrue(flipped.menuRect.bottom <= bottomAnchor.y)
+
+		val dockAbove = FancyPopoverMenu.computeLayout(entries, bottomAnchor, 800, 500, FancyPopoverMenu.Placement.ABOVE_CENTER)
+		assertTrue(dockAbove.opensUpward)
+		assertTrue(dockAbove.menuRect.bottom <= bottomAnchor.y)
+
+		// 3. 弹出与悬停未选中项时严格锁死字重为 BODY（零字重切换抖动），且点击后回调并平滑关闭
+		val styledDraws = mutableListOf<Pair<String, TextStyle>>()
+		val inspector = object : UiRenderer {
+			override fun drawRect(x: Float, y: Float, w: Float, h: Float, argb: Int) {}
+			override fun drawGradientRect(x: Float, y: Float, w: Float, h: Float, topLeft: Int, topRight: Int, bottomRight: Int, bottomLeft: Int) {}
+			override fun drawRoundedRect(x: Float, y: Float, w: Float, h: Float, radius: Float, argb: Int) {}
+			override fun drawRoundedBorder(x: Float, y: Float, w: Float, h: Float, radius: Float, thickness: Float, argb: Int) {}
+			override fun drawShadow(x: Float, y: Float, w: Float, h: Float, radius: Float, spread: Float, argb: Int) {}
+			override fun drawCircle(cx: Float, cy: Float, radius: Float, argb: Int) {}
+			override fun drawRing(cx: Float, cy: Float, radius: Float, argb: Int) {}
+			override fun drawText(text: String, x: Float, y: Float, argb: Int, shadow: Boolean) {}
+			override fun drawCenteredText(text: String, centerX: Float, y: Float, argb: Int, shadow: Boolean) {}
+			override fun drawStyledText(text: String, x: Float, y: Float, style: TextStyle, argb: Int, shadow: Boolean) {
+				styledDraws += text to style
+			}
+			override fun drawCenteredStyledText(text: String, centerX: Float, y: Float, style: TextStyle, argb: Int, shadow: Boolean) {
+				styledDraws += text to style
+			}
+			override fun textWidth(text: String): Float = text.length * 6f
+			override fun lineHeight(): Float = 9f
+			override fun pushScissor(rect: Rect) {}
+			override fun popScissor() {}
+			override fun pushPose() {}
+			override fun translate(dx: Float, dy: Float) {}
+			override fun scale(sx: Float, sy: Float) {}
+			override fun popPose() {}
+		}
+
+		val overlays = OverlayManager()
+		val openCtx = UiContext(
+			rendererOrNull = inspector,
+			theme = UiTheme.DARK,
+			overlays = overlays,
+			toasts = ToastManager(),
+			deltaSeconds = 0.016f,
+			mouseX = (below.menuRect.centerX).toDouble(),
+			mouseY = (below.rowTops[0] + 10f).toDouble(),
+			screenWidth = 800,
+			screenHeight = 500,
+			reducedMotion = true,
+			pointerAllowed = true,
+			focusedNode = null,
+		)
+		FancyPopoverMenu(entries, topAnchor, FancyPopoverMenu.Placement.BELOW_RIGHT).show(openCtx, "test_popover")
+		assertTrue(overlays.hasActivePopup)
+		overlays.render(openCtx)
+
+		// 悬停在第 0 行未选中项「浅色」时必须保持 BODY；只有持久化选中项「深色」才为 BODY_MEDIUM
+		assertTrue(styledDraws.any { it.first == "浅色" && it.second == TextStyle.BODY }, "悬停未选中项严禁切换为 BODY_MEDIUM")
+		assertTrue(styledDraws.any { it.first == "深色" && it.second == TextStyle.BODY_MEDIUM }, "持久选中项应使用 BODY_MEDIUM")
+
+		assertTrue(overlays.mouseClicked(openCtx, below.menuRect.centerX.toDouble(), (below.rowTops[0] + 10f).toDouble(), UiInput.LEFT_BUTTON))
+		assertEquals("light", picked)
+		assertFalse(overlays.hasActivePopup)
+	}
+
+	@Test
+	fun multiLevelNavStackBreadcrumbsAndActiveCategoryFilteringWorkCleanly() {
+		FeatureBootstrap.ensureRegistered()
+
+		// 1. 左侧领域分类自动隐藏空类（目前仅 VISUAL 下有字体与界面）
+		val activeCats = FeatureRegistry.activeCategories()
+		assertEquals(listOf(FeatureCategory.VISUAL), activeCats)
+
+		// 2. 多级路由栈：画面 -> 界面 -> 标题屏幕 完整三级面包屑链路与回退
+		var stack = HubNavStack.initial(HubRoute.Category(FeatureCategory.VISUAL))
+		assertFalse(stack.canPop)
+		assertEquals(1, stack.breadcrumbs().size)
+
+		stack = stack.navigateToFeature(VanillaGuiFeature.ID)
+		assertTrue(stack.canPop)
+		assertEquals(2, stack.depth)
+		assertEquals(HubRoute.Category(FeatureCategory.VISUAL), stack.sidebarRoute())
+
+		stack = stack.push(HubRoute.FeatureDetail(VanillaGuiFeature.ID, listOf(VanillaGuiFeature.PAGE_TITLE_SCREEN)))
+		assertEquals(3, stack.depth)
+		val crumbs = stack.breadcrumbs()
+		assertEquals(3, crumbs.size)
+		assertFalse(crumbs[0].isCurrent)
+		assertFalse(crumbs[1].isCurrent)
+		assertTrue(crumbs[2].isCurrent)
+
+		// 回退到第 2 层（界面）与直接点击面包屑第 0 层（画面）
+		val backOne = stack.pop()
+		assertEquals(2, backOne.depth)
+		assertEquals(HubRoute.FeatureDetail(VanillaGuiFeature.ID), backOne.current)
+
+		val backRoot = stack.popToIndex(0)
+		assertEquals(1, backRoot.depth)
+		assertEquals(HubRoute.Category(FeatureCategory.VISUAL), backRoot.current)
+
+		// 深链初始路由自动补齐可返回的完整祖先链路
+		val deepInitial = HubNavStack.initial(
+			HubRoute.FeatureDetail(VanillaGuiFeature.ID, listOf(VanillaGuiFeature.PAGE_TITLE_SCREEN)),
+		)
+		assertEquals(3, deepInitial.depth)
+		assertEquals(HubRoute.Category(FeatureCategory.VISUAL), deepInitial.root)
+
+		// 三级子页面可独立解析与零副作用构建
+		val titleSubPage = VanillaGuiFeature.resolveSubPage(listOf(VanillaGuiFeature.PAGE_TITLE_SCREEN))
+		assertNotNull(titleSubPage)
+		val ctx = testContext(recordingRenderer())
+		val subCol = Column(gap = UiTokens.SECTION_GAP)
+		titleSubPage!!.buildContent(UiBuilder(subCol), testFeatureHost(ctx))
+		assertEquals(1, subCol.children.size)
+	}
+
+	@Test
+	fun framelessOverviewTileRightClickToggleFilterAndDeepSubPageSearchWork() {
+		FeatureBootstrap.ensureRegistered()
+		val prevLang = FancyConfig.languageMode
+		val prevEnabledOnly = OverviewPage.showEnabledOnly
+		val prevGuiEnabled = VanillaGuiConfig.enabled
+		try {
+			FancyConfig.languageMode = LanguageMode.ZH_CN
+			OverviewPage.showEnabledOnly = false
+			val ctx = testContext(recordingRenderer())
+			var navigated: String? = null
+			var rebuilds = 0
+			val host = testFeatureHost(
+				ctx,
+				onRebuild = { rebuilds++ },
+				onNavigateFeature = { navigated = it },
+			)
+
+			// 1. 右键点击无框图标直接快速开关，且不误触发进入详情页
+			val tile = FramelessFeatureTile(VanillaGuiFeature, host)
+			tile.layout(Rect(0f, 0f, 108f, 96f))
+			tile.render(ctx)
+			val before = VanillaGuiFeature.enabled
+			assertTrue(tile.mouseClicked(ctx, 54.0, 32.0, UiInput.RIGHT_BUTTON))
+			assertEquals(!before, VanillaGuiFeature.enabled)
+			assertNull(navigated)
+			assertTrue(rebuilds >= 1)
+
+			// 2. 开启「已启用」过滤后仅保留当前启用状态的功能
+			VanillaGuiFeature.enabled = false
+			OverviewPage.showEnabledOnly = true
+			val filteredCol = Column(gap = UiTokens.SECTION_GAP)
+			OverviewPage.build(UiBuilder(filteredCol), host)
+			val grid = filteredCol.children.first() as FeatureCategoryGrid
+			val gridNodes = (grid.children.last() as ContainerNode).children.filterIsInstance<FramelessFeatureTile>()
+			assertTrue(gridNodes.all { it.feature.enabled }, "开启「已启用」过滤后不得出现停用状态的功能")
+
+			// 3. 跨三级页面深度检索（中文「标语」与英文「splash」均直达 画面 / 界面 / 标题屏幕）
+			val zhHits = HubSearchEngine.searchGlobal("标语")
+			assertTrue(zhHits.subPages.any { it.feature.meta.id == VanillaGuiFeature.ID && it.pagePath == listOf(VanillaGuiFeature.PAGE_TITLE_SCREEN) })
+			assertTrue(zhHits.subPages.first().breadcrumbPath.contains(" / "))
+
+			FancyConfig.languageMode = LanguageMode.EN_US
+			val enHits = HubSearchEngine.searchGlobal("splash")
+			assertTrue(enHits.subPages.any { it.feature.meta.id == VanillaGuiFeature.ID && it.pagePath == listOf(VanillaGuiFeature.PAGE_TITLE_SCREEN) })
+
+			val resCol = Column(gap = UiTokens.SECTION_GAP)
+			HubSearchEngine.buildGlobalResultsPage(UiBuilder(resCol), "splash", enHits, host)
+			assertTrue(resCol.children.isNotEmpty())
+		} finally {
+			FancyConfig.languageMode = prevLang
+			OverviewPage.showEnabledOnly = prevEnabledOnly
+			VanillaGuiConfig.enabled = prevGuiEnabled
 		}
 	}
 }

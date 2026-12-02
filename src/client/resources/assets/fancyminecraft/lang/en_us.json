@@ -242,7 +242,7 @@
   "fancyminecraft.feature.vanilla_gui.title_realms": "Show Realms",
   "fancyminecraft.feature.vanilla_gui.title_realms_desc": "Include the Minecraft Realms button on the main menu.",
   "fancyminecraft.feature.vanilla_gui.title_fps": "Show FPS",
-  "fancyminecraft.feature.vanilla_gui.title_fps_desc": "Display a live FPS badge in the top-right corner.",
+  "fancyminecraft.feature.vanilla_gui.title_fps_desc": "Display a live FPS readout in the top-right corner.",
   "fancyminecraft.feature.vanilla_gui.toast.enabled": "Vanilla interface takeover enabled",
   "fancyminecraft.feature.vanilla_gui.toast.disabled": "Restored vanilla Minecraft screens",
 

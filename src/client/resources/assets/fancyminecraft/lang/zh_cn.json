@@ -242,7 +242,7 @@
   "fancyminecraft.feature.vanilla_gui.title_realms": "显示 Realms 入口",
   "fancyminecraft.feature.vanilla_gui.title_realms_desc": "在主菜单中保留 Minecraft Realms 按钮。",
   "fancyminecraft.feature.vanilla_gui.title_fps": "显示帧率",
-  "fancyminecraft.feature.vanilla_gui.title_fps_desc": "在标题屏幕右上角显示实时 FPS 胶囊。",
+  "fancyminecraft.feature.vanilla_gui.title_fps_desc": "在标题屏幕右上角显示实时 FPS 读数。",
   "fancyminecraft.feature.vanilla_gui.toast.enabled": "已启用原版界面接管",
   "fancyminecraft.feature.vanilla_gui.toast.disabled": "已恢复 Minecraft 原版界面",
 
