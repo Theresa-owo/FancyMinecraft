@@ -1,6 +1,7 @@
 package net.theresa.fancymc.feature
 
 import net.theresa.fancymc.feature.font.NativeFontFeature
+import net.theresa.fancymc.feature.gui.VanillaGuiFeature
 
 /**
  * 内置游戏子功能统一装配入口。
@@ -16,6 +17,7 @@ object FeatureBootstrap {
 	fun ensureRegistered() {
 		if (registered) return
 		FeatureRegistry.register(NativeFontFeature)
+		FeatureRegistry.register(VanillaGuiFeature)
 		registered = true
 	}
 }

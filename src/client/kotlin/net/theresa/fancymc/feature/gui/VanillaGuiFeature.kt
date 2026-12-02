@@ -1,0 +1,149 @@
+package net.theresa.fancymc.feature.gui
+
+import net.minecraft.client.gui.screens.Screen
+import net.minecraft.client.gui.screens.TitleScreen
+import net.theresa.fancymc.components.ToastManager
+import net.theresa.fancymc.dsl.UiBuilder
+import net.theresa.fancymc.feature.FancyFeature
+import net.theresa.fancymc.feature.FeatureCategory
+import net.theresa.fancymc.feature.FeatureConfigCodec
+import net.theresa.fancymc.feature.FeatureHost
+import net.theresa.fancymc.feature.FeatureMeta
+import net.theresa.fancymc.i18n.I18n
+import net.theresa.fancymc.render.UiIcon
+import net.theresa.fancymc.ui.GuiTakeoverRouter
+import net.theresa.fancymc.ui.ScreenAdapter
+
+/**
+ * FancyMinecraft 第 2 个正式插件化子功能：原版界面接管。
+ *
+ * 统一托管所有 Minecraft 原版界面的现代化重绘与热切换（第 1 期：标题屏幕），
+ * 通过 [GuiTakeoverRouter] 拦截网关无侵入替换原版 Screen，可随时一键切回原版界面。
+ */
+object VanillaGuiFeature : FancyFeature {
+	const val ID: String = "vanilla_gui"
+
+	override val meta: FeatureMeta = FeatureMeta(
+		id = ID,
+		titleKey = "fancyminecraft.feature.vanilla_gui.title",
+		summaryKey = "fancyminecraft.feature.vanilla_gui.summary",
+		icon = UiIcon.WIDGET,
+		category = FeatureCategory.VISUAL,
+		order = 20,
+		supportsToggle = true,
+		keywordKeys = listOf("fancyminecraft.feature.vanilla_gui.keywords"),
+	)
+
+	override var enabled: Boolean
+		get() = VanillaGuiConfig.enabled
+		set(value) {
+			VanillaGuiConfig.enabled = value
+		}
+
+	/** 判断当前是否应当接管标题屏幕（供 Mixin 与路由适配器共用）。 */
+	@JvmStatic
+	fun shouldReplaceTitleScreen(): Boolean =
+		VanillaGuiConfig.enabled && VanillaGuiConfig.replaceTitleScreen
+
+	override fun setEnabled(enabled: Boolean, host: FeatureHost?) {
+		if (VanillaGuiConfig.enabled == enabled) return
+		VanillaGuiConfig.enabled = enabled
+		host?.saveConfig()
+		host?.notify(
+			meta.localizedTitle(),
+			I18n.tr(
+				if (enabled) "fancyminecraft.feature.vanilla_gui.toast.enabled"
+				else "fancyminecraft.feature.vanilla_gui.toast.disabled",
+			),
+			if (enabled) ToastManager.ToastType.SUCCESS else ToastManager.ToastType.WARNING,
+		)
+	}
+
+	override fun configCodec(): FeatureConfigCodec = VanillaGuiConfig
+
+	override fun onInitialize() {
+		GuiTakeoverRouter.setGlobalEnabledSupplier { VanillaGuiConfig.enabled }
+		GuiTakeoverRouter.register(TitleScreenAdapter)
+	}
+
+	override fun buildSettings(root: UiBuilder, host: FeatureHost) {
+		// 1. 界面接管总控
+		root.section(
+			header = I18n.tr("fancyminecraft.feature.vanilla_gui.section.general"),
+			footer = I18n.tr("fancyminecraft.feature.vanilla_gui.section.general_footer"),
+		) {
+			switch(
+				label = I18n.tr("fancyminecraft.feature.vanilla_gui.enable"),
+				description = I18n.tr("fancyminecraft.feature.vanilla_gui.enable_desc"),
+				checked = enabled,
+				onChanged = { on -> setEnabled(on, host) },
+			)
+		}
+
+		// 2. 标题屏幕专项设置
+		root.section(
+			header = I18n.tr("fancyminecraft.feature.vanilla_gui.section.title"),
+			footer = I18n.tr("fancyminecraft.feature.vanilla_gui.section.title_footer"),
+		) {
+			switch(
+				label = I18n.tr("fancyminecraft.feature.vanilla_gui.title_replace"),
+				description = I18n.tr("fancyminecraft.feature.vanilla_gui.title_replace_desc"),
+				checked = VanillaGuiConfig.replaceTitleScreen,
+				onChanged = { on ->
+					VanillaGuiConfig.replaceTitleScreen = on
+					host.saveConfig()
+				},
+			)
+
+			switch(
+				label = I18n.tr("fancyminecraft.feature.vanilla_gui.title_vanilla_logo"),
+				description = I18n.tr("fancyminecraft.feature.vanilla_gui.title_vanilla_logo_desc"),
+				checked = VanillaGuiConfig.titleShowVanillaLogo,
+				onChanged = { on ->
+					VanillaGuiConfig.titleShowVanillaLogo = on
+					host.saveConfig()
+				},
+			)
+
+			switch(
+				label = I18n.tr("fancyminecraft.feature.vanilla_gui.title_splash"),
+				description = I18n.tr("fancyminecraft.feature.vanilla_gui.title_splash_desc"),
+				checked = VanillaGuiConfig.titleShowSplash,
+				onChanged = { on ->
+					VanillaGuiConfig.titleShowSplash = on
+					host.saveConfig()
+				},
+			)
+
+			switch(
+				label = I18n.tr("fancyminecraft.feature.vanilla_gui.title_realms"),
+				description = I18n.tr("fancyminecraft.feature.vanilla_gui.title_realms_desc"),
+				checked = VanillaGuiConfig.titleShowRealms,
+				onChanged = { on ->
+					VanillaGuiConfig.titleShowRealms = on
+					host.saveConfig()
+				},
+			)
+
+			switch(
+				label = I18n.tr("fancyminecraft.feature.vanilla_gui.title_fps"),
+				description = I18n.tr("fancyminecraft.feature.vanilla_gui.title_fps_desc"),
+				checked = VanillaGuiConfig.titleShowFpsBadge,
+				onChanged = { on ->
+					VanillaGuiConfig.titleShowFpsBadge = on
+					host.saveConfig()
+				},
+			)
+		}
+	}
+
+	/** 第 1 期适配器：拦截原版 [TitleScreen] 并替换为 [FancyTitleScreen]。 */
+	private object TitleScreenAdapter : ScreenAdapter {
+		override val id: String = "vanilla_title_screen"
+
+		override fun matches(screen: Screen): Boolean =
+			screen is TitleScreen && shouldReplaceTitleScreen()
+
+		override fun createReplacement(original: Screen): Screen = FancyTitleScreen()
+	}
+}
