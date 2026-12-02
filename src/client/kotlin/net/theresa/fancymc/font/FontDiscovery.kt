@@ -1,6 +1,7 @@
 package net.theresa.fancymc.font
 
 import com.mojang.blaze3d.Blaze3D
+import net.theresa.fancymc.i18n.I18n
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.exists
@@ -11,24 +12,54 @@ import kotlin.io.path.nameWithoutExtension
 
 data class FontPreset(
 	val id: String,
-	val displayName: String,
-	val description: String,
+	val nameKey: String?,
+	val nameArg: String = "",
+	val descriptionKey: String,
+	val descriptionArg: String = "",
 	val fontFiles: List<Path>,
 	val isUserCustom: Boolean = false,
-)
+) {
+	fun resolvedDisplayName(): String = when {
+		nameKey == null -> nameArg
+		nameArg.isEmpty() -> I18n.tr(nameKey)
+		else -> I18n.tr(nameKey, nameArg)
+	}
+
+	fun resolvedDescription(): String = if (descriptionArg.isEmpty()) {
+		I18n.tr(descriptionKey)
+	} else {
+		I18n.tr(descriptionKey, descriptionArg)
+	}
+
+	val displayName: String
+		get() = resolvedDisplayName()
+
+	val description: String
+		get() = resolvedDescription()
+}
 
 data class FontFileEntry(
 	val id: String,
-	val displayName: String,
+	val nameKey: String?,
+	val rawName: String,
 	val path: Path,
 	val isUserCustom: Boolean,
-)
+) {
+	fun resolvedDisplayName(): String = when {
+		nameKey == null -> rawName
+		isUserCustom -> I18n.tr(nameKey, rawName)
+		else -> I18n.tr(nameKey)
+	}
+
+	val displayName: String
+		get() = resolvedDisplayName()
+}
 
 /**
  * 跨平台高清字体与用户自定义字体发现器。
  *
  * 自动发现 `<gameDir>/config/fancyminecraft/fonts/` 内的自定义字体以及系统安装的高清矢量字库，
- * 并拼接完整的 CJK 回退链（苹方 / 思源黑体 / 微软雅黑等），保证中英文混排零豆腐块。
+ * 并拼接完整的 CJK 回退链，保证中英文混排零豆腐块；全部预设与字体名称均支持中英双语热切换。
  */
 object FontDiscovery {
 	private val SUPPORTED_EXT = setOf("ttf", "otf", "ttc")
@@ -42,16 +73,7 @@ object FontDiscovery {
 			if (!dir.exists()) Files.createDirectories(dir)
 			val readme = dir.resolve("README.txt")
 			if (!readme.exists()) {
-				Files.writeString(
-					readme,
-					"""
-					FancyMinecraft 全局自定义高清字体目录
-					======================================
-					将任意 .ttf / .otf / .ttc 字体文件放入本目录，
-					即可在游戏「自定义高清字体」分页点击「重新扫描字体」实时热加载，
-					也可分别选作英文主字体或中文 CJK 回退字体。
-					""".trimIndent(),
-				)
+				Files.writeString(readme, I18n.tr("fancyminecraft.feature.native_font.readme"))
 			}
 		}
 		return dir
@@ -77,8 +99,10 @@ object FontDiscovery {
 				val chain = buildChain(listOf(file), cjkFallbacks)
 				presets += FontPreset(
 					id = "custom:${file.name.lowercase()}",
-					displayName = "自定义 · ${file.nameWithoutExtension}",
-					description = "用户放入自定义目录 (${file.name})",
+					nameKey = "fancyminecraft.feature.native_font.preset.custom",
+					nameArg = file.nameWithoutExtension,
+					descriptionKey = "fancyminecraft.feature.native_font.preset.custom_desc",
+					descriptionArg = file.name,
 					fontFiles = chain,
 					isUserCustom = true,
 				)
@@ -97,8 +121,8 @@ object FontDiscovery {
 			val chain = buildChain(listOfNotNull(sf, pf), cjkFallbacks)
 			presets += FontPreset(
 				id = "sf_pingfang",
-				displayName = "SF Pro + 中文回退",
-				description = "现代无衬线西文配高清中文回退链",
+				nameKey = "fancyminecraft.feature.native_font.preset.sf_cjk",
+				descriptionKey = "fancyminecraft.feature.native_font.preset.sf_cjk_desc",
 				fontFiles = chain,
 			)
 		}
@@ -118,8 +142,8 @@ object FontDiscovery {
 			val distinct = buildChain(listOf(notoPrimary), cjkFallbacks)
 			presets += FontPreset(
 				id = "noto_harmony",
-				displayName = "思源 / 鸿蒙黑体",
-				description = "现代无衬线中英混排字库",
+				nameKey = "fancyminecraft.feature.native_font.preset.noto_harmony",
+				descriptionKey = "fancyminecraft.feature.native_font.preset.noto_harmony_desc",
 				fontFiles = distinct,
 			)
 		}
@@ -130,8 +154,8 @@ object FontDiscovery {
 			val chain = buildChain(listOfNotNull(winMain, winCjk), cjkFallbacks)
 			presets += FontPreset(
 				id = "windows_segoe_msyh",
-				displayName = "Segoe UI + 微软雅黑",
-				description = "双轨紧凑西文配高清中文混排字体链",
+				nameKey = "fancyminecraft.feature.native_font.preset.segoe_msyh",
+				descriptionKey = "fancyminecraft.feature.native_font.preset.segoe_msyh_desc",
 				fontFiles = chain,
 			)
 		}
@@ -140,8 +164,8 @@ object FontDiscovery {
 		if (mono != null) {
 			presets += FontPreset(
 				id = "developer_mono",
-				displayName = "等宽编程字体 + CJK",
-				description = "JetBrains Mono / Cascadia / Consolas 代码风",
+				nameKey = "fancyminecraft.feature.native_font.preset.mono_cjk",
+				descriptionKey = "fancyminecraft.feature.native_font.preset.mono_cjk_desc",
 				fontFiles = buildChain(listOf(mono), cjkFallbacks),
 			)
 		}
@@ -150,8 +174,9 @@ object FontDiscovery {
 			val first = systemMap.values.first()
 			presets += FontPreset(
 				id = "system_fallback",
-				displayName = first.nameWithoutExtension,
-				description = "系统默认矢量字体",
+				nameKey = null,
+				nameArg = first.nameWithoutExtension,
+				descriptionKey = "fancyminecraft.feature.native_font.preset.system_fallback_desc",
 				fontFiles = buildChain(listOf(first), cjkFallbacks),
 			)
 		}
@@ -166,7 +191,8 @@ object FontDiscovery {
 			for (f in customFiles) {
 				entries += FontFileEntry(
 					id = f.toAbsolutePath().toString(),
-					displayName = "[自定义] ${f.nameWithoutExtension}",
+					nameKey = "fancyminecraft.feature.native_font.file.custom",
+					rawName = f.nameWithoutExtension,
 					path = f,
 					isUserCustom = true,
 				)
@@ -175,30 +201,39 @@ object FontDiscovery {
 
 		val sys = scanSystemFonts()
 		val seenPaths = entries.mapTo(HashSet()) { it.path.toAbsolutePath().normalize() }
-		val preferredKeys = listOf(
+		val preferredLocalized = listOf(
+			"msyh.ttc" to "fancyminecraft.feature.native_font.sysfont.msyh",
+			"msyhbd.ttc" to "fancyminecraft.feature.native_font.sysfont.msyh_bold",
+			"deng.ttf" to "fancyminecraft.feature.native_font.sysfont.deng",
+			"simsun.ttc" to "fancyminecraft.feature.native_font.sysfont.simsun",
+			"simhei.ttf" to "fancyminecraft.feature.native_font.sysfont.simhei",
+		)
+		val preferredRaw = listOf(
 			"sf-pro-text-regular.otf" to "SF Pro Text",
 			"segoeui.ttf" to "Segoe UI",
 			"seguisb.ttf" to "Segoe UI Semibold",
-			"msyh.ttc" to "微软雅黑 / Microsoft YaHei",
-			"msyhbd.ttc" to "微软雅黑 Bold",
-			"deng.ttf" to "等线 / DengXian",
-			"simsun.ttc" to "宋体 / SimSun",
-			"simhei.ttf" to "黑体 / SimHei",
 			"cascadiamono.ttf" to "Cascadia Mono",
 			"consola.ttf" to "Consolas",
 			"arial.ttf" to "Arial",
 		)
-		for ((key, friendly) in preferredKeys) {
+		for ((key, friendly) in preferredRaw) {
 			val p = sys[key] ?: continue
 			val norm = p.toAbsolutePath().normalize()
 			if (seenPaths.add(norm)) {
-				entries += FontFileEntry(norm.toString(), friendly, p, false)
+				entries += FontFileEntry(norm.toString(), null, friendly, p, false)
+			}
+		}
+		for ((key, i18nKey) in preferredLocalized) {
+			val p = sys[key] ?: continue
+			val norm = p.toAbsolutePath().normalize()
+			if (seenPaths.add(norm)) {
+				entries += FontFileEntry(norm.toString(), i18nKey, p.nameWithoutExtension, p, false)
 			}
 		}
 		for ((_, p) in sys.entries.sortedBy { it.key }) {
 			val norm = p.toAbsolutePath().normalize()
 			if (seenPaths.add(norm)) {
-				entries += FontFileEntry(norm.toString(), p.nameWithoutExtension, p, false)
+				entries += FontFileEntry(norm.toString(), null, p.nameWithoutExtension, p, false)
 			}
 			if (entries.size >= 48) break
 		}

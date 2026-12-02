@@ -21,7 +21,7 @@ class FancyActionSheet(
 	val title: String? = null,
 	val message: String? = null,
 	val actions: List<SheetAction>,
-	val cancelText: String = I18n.tr("common.cancel"),
+	val cancelText: String = I18n.tr("fancyminecraft.common.cancel"),
 	val onCancel: (() -> Unit)? = null,
 ) {
 	data class SheetAction(

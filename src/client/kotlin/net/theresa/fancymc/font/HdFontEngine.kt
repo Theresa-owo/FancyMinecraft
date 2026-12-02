@@ -14,6 +14,7 @@ import net.minecraft.network.chat.Style
 import net.minecraft.resources.Identifier
 import net.minecraft.util.RandomSource
 import net.theresa.fancymc.config.ClarityMode
+import net.theresa.fancymc.i18n.I18n
 import net.theresa.fancymc.render.FontWeight
 import net.theresa.fancymc.render.TextStyle
 import java.nio.file.Files
@@ -392,12 +393,12 @@ object HdFontEngine {
 		val primaryName = if (HdFontConfig.primaryFontFile.isNotEmpty()) {
 			Path.of(HdFontConfig.primaryFontFile).fileName.toString()
 		} else {
-			faces.firstOrNull()?.familyName ?: "Vanilla"
+			faces.firstOrNull()?.familyName ?: I18n.tr("fancyminecraft.feature.native_font.preview.fallback_vanilla")
 		}
 		val fallbackName = if (HdFontConfig.fallbackFontFile.isNotEmpty()) {
 			Path.of(HdFontConfig.fallbackFontFile).fileName.toString()
 		} else {
-			faces.getOrNull(1)?.familyName ?: "Auto CJK"
+			faces.getOrNull(1)?.familyName ?: I18n.tr("fancyminecraft.feature.native_font.preview.fallback_auto_cjk")
 		}
 
 		return HdFontConfig.Telemetry(

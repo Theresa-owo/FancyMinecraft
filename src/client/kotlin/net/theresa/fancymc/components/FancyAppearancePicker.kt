@@ -4,7 +4,6 @@ import net.theresa.fancymc.animation.SpringFloat
 import net.theresa.fancymc.core.UiContext
 import net.theresa.fancymc.core.UiInput
 import net.theresa.fancymc.core.UiNode
-import net.theresa.fancymc.i18n.I18n
 import net.theresa.fancymc.render.ColorUtil
 import net.theresa.fancymc.render.TextStyle
 import net.theresa.fancymc.theme.UiTheme
@@ -90,7 +89,7 @@ class FancyAppearancePicker(
 			val borderThick = 0.78f + selP * 0.44f
 			r.drawSquircleBorder(pBox.x, pBox.y, pBox.width, pBox.height, winRad, borderThick, borderCol)
 
-			val title = I18n.tr("theme.${preset.id}")
+			val title = preset.localizedName()
 			val ty = pBox.y + pBox.height + titleGap
 			r.drawCenteredStyledText(
 				title,

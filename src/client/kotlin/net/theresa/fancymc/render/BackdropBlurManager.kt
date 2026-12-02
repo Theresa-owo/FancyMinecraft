@@ -15,8 +15,17 @@ import net.minecraft.resources.Identifier
 import net.theresa.fancymc.components.ToastManager
 import net.theresa.fancymc.config.FancyConfig
 import net.theresa.fancymc.config.WindowMaterial
-import net.theresa.fancymc.demo.DemoHudOverlay
-import net.theresa.fancymc.demo.FancyDemoScreen
+
+/**
+ * 屏幕级毛玻璃背景模糊源抽象接口（依赖倒置边界）。
+ *
+ * 任意需要驱动离屏局部毛玻璃的 Screen 在打开时向 [BackdropBlurManager] 挂载自身，
+ * 从而彻底消除底层渲染层与 Mixin 对具体 Screen 类的反向依赖。
+ */
+interface ScreenBlurProvider {
+	fun isBlurOverrideActive(): Boolean
+	fun getDynamicBlurStrength(): Int
+}
 
 /**
  * 窗体局部高斯模糊 / 云母材质离屏背景缓冲管理器。
@@ -24,7 +33,7 @@ import net.theresa.fancymc.demo.FancyDemoScreen
  * 与原版全屏 `box_blur` 不同：
  * - `minecraft:main` 仅作为只读输入源，**窗口外部的 3D 世界与全景画面保持 100% 原始锐利清晰**；
  * - 4-Pass（1/2 -> 1/4 13-tap 钟形真高斯 -> 1/2 柔滑上采样）结果写入持久化离屏目标 `fancyminecraft:backdrop`；
- * - 窗体底板、侧栏、弹出浮窗、下拉菜单与通知横幅在 [UiShaders.GUI_FROSTED_SURFACE] 中直接按屏幕空间 UV 采样并由超椭圆 SDF 精确裁切。
+ * - 窗体底板、侧栏、弹出浮窗、下拉菜单、HUD 与通知横幅在 [UiShaders.GUI_FROSTED_SURFACE] 中直接采样并由超椭圆 SDF 精确裁切。
  */
 object BackdropBlurManager {
 	@JvmField
@@ -41,14 +50,58 @@ object BackdropBlurManager {
 	private var cachedH: Int = 0
 
 	@Volatile
+	private var screenBlurProvider: ScreenBlurProvider? = null
+
+	@Volatile
+	private var inGameHudBlurChecker: ((Minecraft) -> Boolean)? = null
+
+	@Volatile
 	var hasValidBackdrop: Boolean = false
 		private set
+
+	/** 挂载当前活跃的屏幕模糊源（由 Screen 在 `init()` 中调用）。 */
+	fun attachScreenBlurProvider(provider: ScreenBlurProvider) {
+		screenBlurProvider = provider
+	}
+
+	/** 卸载指定屏幕模糊源（由 Screen 在关闭或 `removed()` 时调用）。 */
+	fun detachScreenBlurProvider(provider: ScreenBlurProvider) {
+		if (screenBlurProvider === provider) {
+			screenBlurProvider = null
+		}
+	}
+
+	/** 注册游戏内 HUD 图层的模糊需求检查回调（由 `FancyHudHost` 在启动时注入）。 */
+	fun setInGameHudBlurChecker(checker: ((Minecraft) -> Boolean)?) {
+		inGameHudBlurChecker = checker
+	}
+
+	/** 判断当前是否存在活跃的屏幕级毛玻璃覆盖（供 Mixin 与渲染器查询）。 */
+	@JvmStatic
+	fun isScreenBlurOverrideActive(): Boolean {
+		val provider = screenBlurProvider ?: return false
+		return provider.isBlurOverrideActive() && FancyConfig.blurEnabled
+	}
+
+	/** 返回当前屏幕级模糊源动态强度（未激活时返回 0）。 */
+	@JvmStatic
+	fun screenDynamicBlurStrength(): Int {
+		val provider = screenBlurProvider ?: return 0
+		return if (provider.isBlurOverrideActive() && FancyConfig.blurEnabled) {
+			provider.getDynamicBlurStrength().coerceIn(0, 100)
+		} else {
+			0
+		}
+	}
+
+	private fun hasInGameHudBlurDemand(mc: Minecraft): Boolean =
+		inGameHudBlurChecker?.invoke(mc) == true
 
 	/**
 	 * 判断当前帧是否需要在 `GuiRenderer.render()` 之前将 3D 世界刷新至离屏高斯模糊纹理。
 	 *
-	 * - 纯游戏画面（`mc.screen == null`）：只要 HUD 小组件可见或存在全局通知即刷新（0 帧延迟）；
-	 * - 游戏世界内打开 `FancyDemoScreen` 且开启 HUD 时也预刷一次，保证底层 HUD 在设置界面打开首帧无黑块；
+	 * - 纯游戏画面（`mc.gui.screen() == null`）：存在需要模糊的活跃 HUD 图层或存在全局通知即刷新（0 帧延迟）；
+	 * - 游戏世界内打开管理界面且底层存在可见模糊 HUD 时也预刷一次，保证首帧无黑块；
 	 * - 绝不干扰任何原版菜单界面的模糊管线。
 	 */
 	@JvmStatic
@@ -56,9 +109,10 @@ object BackdropBlurManager {
 		val mc = minecraft ?: return false
 		if (mc.level == null) return false
 		if (FancyConfig.windowMaterial == WindowMaterial.SOLID || FancyConfig.blurStrength <= 0) return false
-		val inWorldHud = mc.gui.screen() == null && (DemoHudOverlay.isEffectivelyVisible(mc) || ToastManager.global.hasActiveEntries)
-		val underDemoScreen = FancyDemoScreen.isBlurOverrideActive() && DemoHudOverlay.isEffectivelyVisible(mc)
-		return inWorldHud || underDemoScreen
+		val hudNeedsBlur = hasInGameHudBlurDemand(mc)
+		val inWorldOverlay = mc.gui.screen() == null && !mc.gui.hud.isHidden && (hudNeedsBlur || ToastManager.global.hasActiveEntries)
+		val underScreenWithHud = isScreenBlurOverrideActive() && hudNeedsBlur
+		return inWorldOverlay || underScreenWithHud
 	}
 
 	/**
@@ -66,7 +120,7 @@ object BackdropBlurManager {
 	 */
 	@JvmStatic
 	fun shouldOverrideBlurUniform(): Boolean {
-		if (FancyDemoScreen.isBlurOverrideActive()) return true
+		if (isScreenBlurOverrideActive()) return true
 		val mc = runCatching { Minecraft.getInstance() }.getOrNull() ?: return false
 		return shouldUpdateInGameBackdrop(mc)
 	}
@@ -76,8 +130,8 @@ object BackdropBlurManager {
 	 */
 	@JvmStatic
 	fun effectiveBlurStrength(): Int {
-		if (FancyDemoScreen.isBlurOverrideActive()) {
-			return FancyDemoScreen.getDynamicBlurStrength()
+		if (isScreenBlurOverrideActive()) {
+			return screenDynamicBlurStrength()
 		}
 		val mc = runCatching { Minecraft.getInstance() }.getOrNull() ?: return 0
 		return if (shouldUpdateInGameBackdrop(mc)) FancyConfig.blurStrength.coerceIn(0, 100) else 0
@@ -91,7 +145,7 @@ object BackdropBlurManager {
 		if (FancyConfig.windowMaterial == WindowMaterial.SOLID || !FancyConfig.blurEnabled || FancyConfig.blurStrength <= 0) {
 			return false
 		}
-		if (FancyDemoScreen.isBlurOverrideActive()) return true
+		if (isScreenBlurOverrideActive()) return true
 		val mc = runCatching { Minecraft.getInstance() }.getOrNull() ?: return false
 		return shouldUpdateInGameBackdrop(mc)
 	}

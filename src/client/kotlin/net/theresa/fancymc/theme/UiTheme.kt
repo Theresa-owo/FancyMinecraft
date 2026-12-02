@@ -1,5 +1,7 @@
 package net.theresa.fancymc.theme
 
+import net.theresa.fancymc.i18n.I18n
+
 /**
  * FancyMinecraft 桌面端完整语义设计令牌（严格遵循 Refactoring UI 色彩与景深体系）。
  *
@@ -9,7 +11,7 @@ package net.theresa.fancymc.theme
  */
 data class UiTheme(
 	val id: String,
-	val displayName: String,
+	val displayNameKey: String,
 	val lightTheme: Boolean,
 	val backdrop: Int,
 	val windowBg: Int,
@@ -47,11 +49,14 @@ data class UiTheme(
 	val innerControlRadius: Float = 4.5f,
 	val useContinuousCorners: Boolean = true,
 ) {
+	/** 返回当前界面语言下的本地化主题名称。 */
+	fun localizedName(): String = I18n.tr(displayNameKey)
+
 	companion object {
 		/** 预设 1：浅色（Tailwind Cool Slate 冰霜灰底 + 纯净白卡 + 温润深岩灰排版，零纯黑刺眼感） */
 		val LIGHT = UiTheme(
 			id = "fancy_light",
-			displayName = "浅色",
+			displayNameKey = "fancyminecraft.theme.fancy_light",
 			lightTheme = true,
 			backdrop = 0x100F172A,
 			windowBg = 0xD6F1F5F9.toInt(),          // Slate-100 通透冷云白
@@ -87,7 +92,7 @@ data class UiTheme(
 		/** 预设 2：深色（Cool Slate 岩灰层级：底板暗 -> 卡片中 -> 凸起按钮亮 / 凹陷输入槽更暗） */
 		val DARK = UiTheme(
 			id = "fancy_dark",
-			displayName = "深色",
+			displayNameKey = "fancyminecraft.theme.fancy_dark",
 			lightTheme = false,
 			backdrop = 0x1E020617,
 			windowBg = 0xCE161B24.toInt(),          // 深岩底板
@@ -123,7 +128,7 @@ data class UiTheme(
 		/** 预设 3：午夜（Slate-950 深海黑曜石：高纯度冷调景深阶梯） */
 		val MIDNIGHT = UiTheme(
 			id = "fancy_midnight",
-			displayName = "午夜",
+			displayNameKey = "fancyminecraft.theme.fancy_midnight",
 			lightTheme = false,
 			backdrop = 0x24020617,
 			windowBg = 0xD40B0F19.toInt(),          // Slate-950 黑曜石底板

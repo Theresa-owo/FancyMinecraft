@@ -17,8 +17,8 @@ import net.theresa.fancymc.theme.UiTokens
 class FancyAlertDialog(
 	val title: String,
 	val message: String,
-	val confirmText: String = I18n.tr("dialog.confirm"),
-	val cancelText: String? = I18n.tr("common.cancel"),
+	val confirmText: String = I18n.tr("fancyminecraft.common.confirm"),
+	val cancelText: String? = I18n.tr("fancyminecraft.common.cancel"),
 	val destructive: Boolean = false,
 	val onConfirm: (() -> Unit)? = null,
 	val onCancel: (() -> Unit)? = null,
