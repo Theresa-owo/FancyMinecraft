@@ -120,18 +120,33 @@ class FancyDropdown(
 		for (opt in options) {
 			longestW = maxOf(longestW, FancyButton.estimateBodyWidth(opt) + 34f)
 		}
-		val w = longestW.coerceIn(trig.width, 232f)
-		val h = options.size * rowH + pad * 2f
+		// 下界为 trig.width（最高可达 240f），确保上界恒 >= trig.width 杜绝 coerceIn 空区间异常
+		val maxW = maxOf(trig.width, 260f).coerceAtMost(maxOf(trig.width, ctx.screenWidth - 20f))
+		val w = longestW.coerceIn(trig.width, maxW)
+
+		val contentH = options.size * rowH
+		val maxMenuH = (ctx.screenHeight - 24f).coerceIn(rowH + pad * 2f, 224f)
+		val h = (contentH + pad * 2f).coerceAtMost(maxMenuH)
+		val viewportH = (h - pad * 2f).coerceAtLeast(rowH)
+		val maxScroll = (contentH - viewportH).coerceAtLeast(0f)
+
 		val px = (trig.right.coerceAtMost(ctx.screenWidth - 10f) - w).coerceAtLeast(10f)
 		val belowY = trig.bottom + 4f
-		val py = if (belowY + h <= ctx.screenHeight - 10f) belowY else (trig.y - h - 4f).coerceAtLeast(10f)
+		val py = if (belowY + h <= ctx.screenHeight - 10f) {
+			belowY
+		} else {
+			(trig.y - h - 4f).coerceIn(10f, (ctx.screenHeight - h - 10f).coerceAtLeast(10f))
+		}
 		val menuRect = Rect(px, py, w, h)
+		val viewportRect = Rect(menuRect.x + pad, menuRect.y + pad, menuRect.width - pad * 2f, viewportH)
+		val initialScroll = (selectedIndex * rowH - (viewportH - rowH) * 0.5f).coerceIn(0f, maxScroll)
 
 		ctx.overlays.showPopup(
 			this,
 			object : OverlayManager.OverlayPopup {
 				private val hoverIdxSpring = SpringFloat.snappy(selectedIndex.toFloat())
 				private val hoverAlphaSpring = SpringFloat.snappy(0f)
+				private var scrollOffset = initialScroll
 
 				override fun bounds(): Rect = menuRect
 
@@ -166,12 +181,14 @@ class FancyDropdown(
 						snapPixels = kotlin.math.abs(scale - 1f) <= 0.001f,
 					)
 
+					val hasScroll = maxScroll > 0.5f
+					val itemW = viewportRect.width - (if (hasScroll) 5f else 0f)
 					var hoveredIdx = -1
-					for (i in options.indices) {
-						val itemRect = Rect(menuRect.x + pad, menuRect.y + pad + i * rowH, menuRect.width - pad * 2f, rowH)
-						if (itemRect.contains(ctx.mouseX, ctx.mouseY)) {
-							hoveredIdx = i
-							break
+					if (viewportRect.contains(ctx.mouseX, ctx.mouseY)) {
+						val relY = ctx.mouseY.toFloat() - viewportRect.y + scrollOffset
+						val idx = (relY / rowH).toInt()
+						if (idx in options.indices) {
+							hoveredIdx = idx
 						}
 					}
 
@@ -183,12 +200,14 @@ class FancyDropdown(
 					}
 					val smoothIdx = hoverIdxSpring.update(ctx.deltaSeconds, ctx.reducedMotion).coerceIn(0f, (options.size - 1).coerceAtLeast(0).toFloat())
 					val hoverAlpha = hoverAlphaSpring.update(ctx.deltaSeconds, ctx.reducedMotion).coerceIn(0f, 1f)
+
+					r.pushScissor(viewportRect)
 					if (hoverAlpha > 0.03f) {
 						// 外菜单 cardRadius(9f) - POPOVER_PAD(3f) = controlRadius(6f) 精确数学同心
 						r.drawSquircleRect(
-							menuRect.x + pad,
-							menuRect.y + pad + smoothIdx * rowH,
-							menuRect.width - pad * 2f,
+							viewportRect.x,
+							viewportRect.y + smoothIdx * rowH - scrollOffset,
+							itemW,
 							rowH,
 							t.controlRadius,
 							ColorUtil.multiplyAlpha(t.accent, alpha * hoverAlpha),
@@ -197,7 +216,9 @@ class FancyDropdown(
 
 					val lineH = r.styledLineHeight(TextStyle.BODY)
 					for ((i, opt) in options.withIndex()) {
-						val itemRect = Rect(menuRect.x + pad, menuRect.y + pad + i * rowH, menuRect.width - pad * 2f, rowH)
+						val iy = viewportRect.y + i * rowH - scrollOffset
+						if (iy + rowH < viewportRect.y - 2f || iy > viewportRect.bottom + 2f) continue
+						val itemRect = Rect(viewportRect.x, iy, itemW, rowH)
 						val hover = i == hoveredIdx
 						val sel = i == selectedIndex
 						val fg = if (hover) ColorUtil.bestForeground(t.accent) else t.textPrimary
@@ -212,23 +233,48 @@ class FancyDropdown(
 							ColorUtil.multiplyAlpha(fg, alpha),
 						)
 					}
+					r.popScissor()
+
+					// 长列表右侧克制滚动微指示条
+					if (hasScroll) {
+						val thumbH = ((viewportH / contentH) * (viewportH - 4f)).coerceIn(16f, viewportH - 4f)
+						val progress = (scrollOffset / maxScroll).coerceIn(0f, 1f)
+						val thumbY = viewportRect.y + 2f + (viewportH - 4f - thumbH) * progress
+						val thumbX = viewportRect.right - 3f
+						r.drawRoundedRect(
+							thumbX,
+							thumbY,
+							2.2f,
+							thumbH,
+							1.1f,
+							ColorUtil.multiplyAlpha(t.textMuted, alpha * 0.65f),
+						)
+					}
 
 					r.popPose()
 				}
 
 				override fun mouseClicked(ctx: UiContext, mouseX: Double, mouseY: Double, button: Int): Boolean {
 					if (!UiInput.isLeftButton(button)) return false
-					for ((i, opt) in options.withIndex()) {
-						val itemRect = Rect(menuRect.x + pad, menuRect.y + pad + i * rowH, menuRect.width - pad * 2f, rowH)
-						if (itemRect.contains(mouseX, mouseY)) {
-							if (i != selectedIndex) {
-								selectedIndex = i
-								onChanged?.invoke(i, opt)
+					if (viewportRect.contains(mouseX, mouseY)) {
+						val relY = mouseY.toFloat() - viewportRect.y + scrollOffset
+						val idx = (relY / rowH).toInt()
+						if (idx in options.indices) {
+							val opt = options[idx]
+							if (idx != selectedIndex) {
+								selectedIndex = idx
+								onChanged?.invoke(idx, opt)
 							}
 							ctx.overlays.dismissPopup()
 							return true
 						}
 					}
+					return true
+				}
+
+				override fun mouseScrolled(ctx: UiContext, mouseX: Double, mouseY: Double, hAmount: Double, vAmount: Double): Boolean {
+					if (maxScroll <= 0.5f || !menuRect.contains(mouseX, mouseY)) return false
+					scrollOffset = (scrollOffset - vAmount.toFloat() * rowH * 1.6f).coerceIn(0f, maxScroll)
 					return true
 				}
 
