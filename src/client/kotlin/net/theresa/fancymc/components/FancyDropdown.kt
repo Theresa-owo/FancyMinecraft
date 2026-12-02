@@ -193,7 +193,11 @@ class FancyDropdown(
 					}
 
 					if (hoveredIdx >= 0) {
-						hoverIdxSpring.setTarget(hoveredIdx.toFloat())
+						if (hoverAlphaSpring.current < 0.05f) {
+							hoverIdxSpring.snap(hoveredIdx.toFloat())
+						} else {
+							hoverIdxSpring.setTarget(hoveredIdx.toFloat())
+						}
 						hoverAlphaSpring.setTarget(1f)
 					} else {
 						hoverAlphaSpring.setTarget(0f)
@@ -203,10 +207,13 @@ class FancyDropdown(
 
 					r.pushScissor(viewportRect)
 					if (hoverAlpha > 0.03f) {
-						// 柔和微染色玻璃悬停胶囊（外菜单 cardRadius(9f) - POPOVER_PAD(3f) = controlRadius(6f) 精确数学同心）
+						// 柔和中性微光悬停胶囊（外菜单 cardRadius(9f) - POPOVER_PAD(3f) = controlRadius(6f) 精确数学同心）
 						val hlY = viewportRect.y + smoothIdx * rowH - scrollOffset
-						val softFill = ColorUtil.withAlpha(t.accent, if (t.lightTheme) 26 else 44)
-						val softBorder = ColorUtil.withAlpha(t.accent, if (t.lightTheme) 56 else 78)
+						val softFill = if (t.lightTheme) {
+							ColorUtil.withAlpha(0xFF0F172A.toInt(), 15)
+						} else {
+							ColorUtil.withAlpha(0xFFFFFFFF.toInt(), 21)
+						}
 						r.drawSquircleRect(
 							viewportRect.x,
 							hlY,
@@ -214,15 +221,6 @@ class FancyDropdown(
 							rowH,
 							t.controlRadius,
 							ColorUtil.multiplyAlpha(softFill, alpha * hoverAlpha),
-						)
-						r.drawSquircleBorder(
-							viewportRect.x,
-							hlY,
-							itemW,
-							rowH,
-							t.controlRadius,
-							UiTokens.BORDER_HAIRLINE,
-							ColorUtil.multiplyAlpha(softBorder, alpha * hoverAlpha),
 						)
 					}
 
@@ -233,7 +231,8 @@ class FancyDropdown(
 						val itemRect = Rect(viewportRect.x, iy, itemW, rowH)
 						val hover = i == hoveredIdx
 						val sel = i == selectedIndex
-						val style = if (hover || sel) TextStyle.BODY_MEDIUM else TextStyle.BODY
+						// 仅持久选中项采用 BODY_MEDIUM；悬停严格锁定原字重，绝不引起字形偏移
+						val style = if (sel) TextStyle.BODY_MEDIUM else TextStyle.BODY
 						val lineH = r.styledLineHeight(style)
 						val fg = if (hover || sel) t.textPrimary else ColorUtil.mix(t.textSecondary, t.textPrimary, 0.85f)
 						if (sel) {

@@ -371,10 +371,13 @@ class Blaze3DUiRenderer(
 
 	override fun styledTextWidth(text: String, style: TextStyle): Float {
 		if (text.isEmpty()) return 0f
-		if (style == TextStyle.BODY) return textWidth(text)
 		val fallback = HdFontEngine.getDefaultFallbackSource()
-		if (!HdFontConfig.enabled || fallback == null) {
-			return textWidth(text) * (style.ptScale / TextStyle.BODY.ptScale)
+		if (!HdFontConfig.enabled || fallback == null || (style == TextStyle.BODY && text.contains('§'))) {
+			return if (style == TextStyle.BODY) {
+				textWidth(text)
+			} else {
+				textWidth(text) * (style.ptScale / TextStyle.BODY.ptScale)
+			}
 		}
 		var w = 0f
 		var idx = 0

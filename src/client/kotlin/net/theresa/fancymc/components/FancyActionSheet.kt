@@ -120,7 +120,11 @@ class FancyActionSheet(
 						}
 					}
 					if (hoveredIdx >= 0) {
-						hoverIdxSpring.setTarget(hoveredIdx.toFloat())
+						if (hoverAlphaSpring.current < 0.05f) {
+							hoverIdxSpring.snap(hoveredIdx.toFloat())
+						} else {
+							hoverIdxSpring.setTarget(hoveredIdx.toFloat())
+						}
 						hoverAlphaSpring.setTarget(1f)
 					} else {
 						hoverAlphaSpring.setTarget(0f)
@@ -129,13 +133,17 @@ class FancyActionSheet(
 					val hoverAlpha = hoverAlphaSpring.update(ctx.deltaSeconds, ctx.reducedMotion).coerceIn(0f, 1f)
 					if (hoverAlpha > 0.03f && actions.isNotEmpty()) {
 						val isDest = hoveredIdx >= 0 && actions[hoveredIdx].destructive
-						val hlCol = if (isDest) t.danger else t.accent
 						val hlX = main.x + pad
 						val hlY = main.y + hh + pad + smoothIdx * rowH
 						val hlW = main.width - pad * 2f
-						// 柔和微染色玻璃胶囊（去除高饱和实心大色块）+ 极细柔色同心描边
-						val softFill = ColorUtil.withAlpha(hlCol, if (t.lightTheme) 26 else 44)
-						val softBorder = ColorUtil.withAlpha(hlCol, if (t.lightTheme) 56 else 78)
+						// 极克制中性微光悬停滑块（危险项使用极柔红晕，杜绝高饱和整行红框）
+						val softFill = if (isDest) {
+							ColorUtil.withAlpha(t.danger, if (t.lightTheme) 24 else 38)
+						} else if (t.lightTheme) {
+							ColorUtil.withAlpha(0xFF0F172A.toInt(), 15)
+						} else {
+							ColorUtil.withAlpha(0xFFFFFFFF.toInt(), 21)
+						}
 						r.drawSquircleRect(
 							hlX,
 							hlY,
@@ -144,22 +152,13 @@ class FancyActionSheet(
 							t.controlRadius,
 							ColorUtil.multiplyAlpha(softFill, alpha * hoverAlpha),
 						)
-						r.drawSquircleBorder(
-							hlX,
-							hlY,
-							hlW,
-							rowH,
-							t.controlRadius,
-							UiTokens.BORDER_HAIRLINE,
-							ColorUtil.multiplyAlpha(softBorder, alpha * hoverAlpha),
-						)
 					}
 
+					val itemLineH = r.styledLineHeight(TextStyle.BODY)
 					for ((i, act) in actions.withIndex()) {
 						val rRect = Rect(main.x + pad, main.y + hh + pad + i * rowH, main.width - pad * 2f, rowH)
 						val hover = i == hoveredIdx
-						val style = if (hover) TextStyle.BODY_MEDIUM else TextStyle.BODY
-						val rowLineH = r.styledLineHeight(style)
+						// 悬停严禁切换字重/字号，彻底杜绝文本居中偏移与抖动
 						val fg = when {
 							act.destructive -> t.danger
 							hover -> t.textPrimary
@@ -168,13 +167,11 @@ class FancyActionSheet(
 						r.drawCenteredStyledText(
 							act.title,
 							rRect.centerX,
-							rRect.y + (rowH - rowLineH) * 0.5f,
-							style,
+							rRect.y + (rowH - itemLineH) * 0.5f,
+							TextStyle.BODY,
 							ColorUtil.multiplyAlpha(fg, alpha),
 						)
 					}
-
-					val itemLineH = r.styledLineHeight(TextStyle.BODY)
 
 					cancelHoverAnim.setTarget(if (cancel.contains(ctx.mouseX, ctx.mouseY)) 1f else 0f)
 					val ch = cancelHoverAnim.update(ctx.deltaSeconds, ctx.reducedMotion).coerceIn(0f, 1f)

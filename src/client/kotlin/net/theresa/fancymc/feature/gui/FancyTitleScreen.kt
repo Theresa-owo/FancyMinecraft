@@ -454,7 +454,11 @@ class FancyTitleScreen : FancyScreenBase(
 			variant = FancyButton.Variant.PLAIN,
 			leadingIcon = UiIcon.APPEARANCE,
 		) {
-			PersonalizationRegistry.showThemeActionSheet(themeSheetHost)
+			PersonalizationRegistry.showThemePopover(
+				host = themeSheetHost,
+				anchor = themeBtn.bounds,
+				placement = net.theresa.fancymc.components.FancyPopoverMenu.Placement.ABOVE_CENTER,
+			)
 		}.apply {
 			tooltip = I18n.tr("fancyminecraft.app.tooltip_theme")
 		}

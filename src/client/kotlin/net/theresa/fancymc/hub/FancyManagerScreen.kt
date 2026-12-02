@@ -97,7 +97,7 @@ class FancyManagerScreen @JvmOverloads constructor(
 	)
 
 	private val topbar = HubTopbar(
-		onThemeClick = { PersonalizationRegistry.showThemeActionSheet(featureHost) },
+		onThemeClick = { anchor -> PersonalizationRegistry.showThemePopover(featureHost, anchor) },
 		onCloseClick = { onClose() },
 	)
 

@@ -21,7 +21,7 @@ import net.theresa.fancymc.theme.UiTokens
  * - 向下滚动激活顶栏微色温层时，严格使用与主窗体同半径的 `drawSquircleRect` 裁剪绘制，100% 保护窗体右上角 `12px` 连续圆角。
  */
 class HubTopbar(
-	private val onThemeClick: () -> Unit,
+	private val onThemeClick: (anchor: Rect) -> Unit,
 	private val onCloseClick: () -> Unit,
 ) {
 	private var bounds: Rect = Rect.EMPTY
@@ -34,13 +34,13 @@ class HubTopbar(
 		showStatusDot = true,
 	)
 
-	private val themeToggleBtn = FancyButton(
+	private val themeToggleBtn: FancyButton = FancyButton(
 		text = ThemeManager.target.localizedName(),
 		variant = FancyButton.Variant.PLAIN,
 		leadingIcon = UiIcon.APPEARANCE,
-		onClick = onThemeClick,
 	).apply {
 		tooltip = I18n.tr("fancyminecraft.app.tooltip_theme")
+		onClick = { onThemeClick(this.bounds) }
 	}
 
 	private val closeBtn = FancyButton(
