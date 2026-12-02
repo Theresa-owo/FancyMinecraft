@@ -11,30 +11,34 @@ import net.theresa.fancymc.feature.FancyFeature
 import net.theresa.fancymc.feature.FeatureHost
 import net.theresa.fancymc.feature.FeatureRegistry
 import net.theresa.fancymc.i18n.I18n
+import net.theresa.fancymc.layout.ContainerNode
+import net.theresa.fancymc.layout.GridLayout
 import net.theresa.fancymc.render.ColorUtil
 import net.theresa.fancymc.render.TextStyle
-import net.theresa.fancymc.render.UiIcons
 import net.theresa.fancymc.theme.UiTokens
+import kotlin.math.abs
 
 /**
- * 「总览」页中的单个游戏子功能行节点。
+ * 「总览」页中的现代桌面图标型功能磁贴（Icon Tile）。
  *
- * - 左侧：同心柔色图标徽章 + `BODY_MEDIUM` 标题 + `CAPTION` 一句话简介；
- * - 右侧：与 [net.theresa.fancymc.components.FancySwitch] 完全同源的 `26×15` 物理弹簧快捷开关 + 右端导航箭头；
- * - 点击开关热区即时启停子功能；点击其余区域平滑进入该子功能详情设置页。
+ * 严格遵循设计规范（Ch.02 ~ Ch.05）：
+ * - 独立浮起超椭圆卡片（`cardRadius = 9px` + [UiTokens.drawCardShadow] 冷岩双层投影 + 顶部受光精切描边）；
+ * - 右上角内嵌与 [net.theresa.fancymc.components.FancySwitch] 同源的紧凑快捷开关（点击即刻启停不跳转）；
+ * - 居中 `36×36` 超椭圆大图标徽章 + `BODY_MEDIUM` 标题 + `CAPTION` 简介（点击磁贴其余区域直达详情配置页）。
  */
-class FeatureOverviewRow(
+class FeatureOverviewTile(
 	val feature: FancyFeature,
 	private val host: FeatureHost,
 ) : UiNode() {
-	private val rowHoverAnim = AnimatedFloat(0f, UiTokens.HOVER_SPEED)
+	private val tileHoverAnim = AnimatedFloat(0f, UiTokens.HOVER_SPEED)
+	private val tilePressAnim = AnimatedFloat(0f, UiTokens.PRESS_SPEED)
 	private val switchSpring = SpringFloat.interactive(if (feature.enabled) 1f else 0f)
 	private val switchHoverAnim = AnimatedFloat(0f, UiTokens.HOVER_SPEED)
 	private var pressingSwitch = false
-	private var pressingRow = false
+	private var pressingTile = false
 
 	init {
-		preferredHeight = 36f
+		preferredHeight = 104f
 	}
 
 	override fun measureHeight(availableWidth: Float): Float = preferredHeight
@@ -49,63 +53,61 @@ class FeatureOverviewRow(
 		return meta.localizedKeywords().any { it.lowercase().contains(queryLower) }
 	}
 
-	private fun switchHitRect(): Rect {
-		val sw = UiTokens.SWITCH_W
-		val sh = UiTokens.SWITCH_H
-		val chevronReserve = 16f
-		val sx = bounds.right - chevronReserve - sw
-		val sy = bounds.centerY - sh * 0.5f
-		return Rect(sx - 4f, sy - 4f, sw + 8f, sh + 8f)
+	private fun switchTrackRect(): Rect {
+		val sw = 23f
+		val sh = 13.5f
+		return Rect(bounds.right - 9f - sw, bounds.y + 9f, sw, sh)
 	}
 
-	private fun switchTrackRect(): Rect {
-		val sw = UiTokens.SWITCH_W
-		val sh = UiTokens.SWITCH_H
-		val chevronReserve = 16f
-		return Rect(bounds.right - chevronReserve - sw, bounds.centerY - sh * 0.5f, sw, sh)
+	private fun switchHitRect(): Rect {
+		val t = switchTrackRect()
+		return Rect(t.x - 4f, t.y - 4f, t.width + 8f, t.height + 8f)
 	}
 
 	override fun onRender(ctx: UiContext) {
 		val r = ctx.renderer
 		val t = ctx.theme
 		val isOn = feature.enabled
-		val hoverSw = feature.meta.supportsToggle && isInteractiveAt(ctx, ctx.mouseX, ctx.mouseY) && switchHitRect().contains(ctx.mouseX, ctx.mouseY)
-		val hoverRow = isInteractiveAt(ctx, ctx.mouseX, ctx.mouseY) && !hoverSw
+		val interactive = isInteractiveAt(ctx, ctx.mouseX, ctx.mouseY)
+		val hoverSw = feature.meta.supportsToggle && interactive && switchHitRect().contains(ctx.mouseX, ctx.mouseY)
+		val hoverTile = interactive && !hoverSw
 
-		rowHoverAnim.setTarget(if (hoverRow) 1f else 0f)
-		val hp = rowHoverAnim.update(ctx.deltaSeconds, ctx.reducedMotion).coerceIn(0f, 1f)
+		tileHoverAnim.setTarget(if (hoverTile) 1f else 0f)
+		val hp = tileHoverAnim.update(ctx.deltaSeconds, ctx.reducedMotion).coerceIn(0f, 1f)
+		tilePressAnim.setTarget(if (pressingTile && hoverTile) 1f else 0f)
+		val pp = tilePressAnim.update(ctx.deltaSeconds, ctx.reducedMotion).coerceIn(0f, 1f)
 		switchHoverAnim.setTarget(if (hoverSw) 1f else 0f)
 		val swHp = switchHoverAnim.update(ctx.deltaSeconds, ctx.reducedMotion).coerceIn(0f, 1f)
 		switchSpring.setTarget(if (isOn) 1f else 0f)
 		val swP = switchSpring.update(ctx.deltaSeconds, ctx.reducedMotion).coerceIn(0f, 1f)
 
-		// 柔和行内悬停背板（与卡片圆角自然内缩）
-		if (hp > 0.02f) {
-			r.drawSquircleRect(
-				bounds.x - 4f,
-				bounds.y + 1f,
-				bounds.width + 8f,
-				bounds.height - 2f,
-				t.controlRadius,
-				ColorUtil.multiplyAlpha(t.cardHoverBg, hp * 0.82f),
-			)
+		val box = UiTokens.snapRectToPixels(bounds.x, bounds.y, bounds.width, bounds.height)
+		val cardRad = t.cardRadius
+		val pressScale = 1f - pp * 0.022f
+		val applyScale = abs(pressScale - 1f) > 0.001f
+
+		r.pushPose()
+		if (applyScale) {
+			r.translate(box.centerX, box.centerY)
+			r.scale(pressScale, pressScale)
+			r.translate(-box.centerX, -box.centerY)
 		}
 
-		// 1. 左侧同心图标徽章（22×22, controlRadius=6px）
-		val badgeSize = 22f
-		val badgeX = bounds.x
-		val badgeY = bounds.centerY - badgeSize * 0.5f
-		val badgeBg = ColorUtil.lerp(
-			t.tileBg,
-			ColorUtil.withAlpha(t.accent, if (t.lightTheme) 26 else 44),
-			swP,
-		)
-		val badgeIconCol = ColorUtil.lerp(t.textMuted, t.accent, swP)
-		r.drawSquircleRect(badgeX, badgeY, badgeSize, badgeSize, t.controlRadius, badgeBg)
-		r.drawIcon(feature.meta.icon, badgeX + badgeSize * 0.5f, badgeY + badgeSize * 0.5f, UiTokens.ICON_MD, badgeIconCol)
+		// 1. 浮起磁贴卡片表面（冷岩双层偏移阴影 + 卡片底色 + 悬停高光收边）
+		UiTokens.drawCardShadow(r, box.x, box.y, box.width, box.height, cardRad, t)
+		val fillCol = ColorUtil.lerp(t.cardBg, t.cardHoverBg, hp * 0.85f)
+		val baseBorder = if (t.lightTheme) ColorUtil.multiplyAlpha(t.border, 0.80f) else ColorUtil.multiplyAlpha(t.borderStrong, 0.72f)
+		val activeBorder = ColorUtil.withAlpha(t.accent, if (t.lightTheme) 150 else 175)
+		val borderCol = ColorUtil.lerp(baseBorder, activeBorder, hp * 0.78f)
+		r.drawSquircleRect(box.x, box.y, box.width, box.height, cardRad, fillCol)
+		if (hp > 0.05f || !t.lightTheme) {
+			r.drawLitSquircleBorder(box.x, box.y, box.width, box.height, cardRad, UiTokens.BORDER_HAIRLINE, borderCol)
+		} else {
+			r.drawSquircleBorder(box.x, box.y, box.width, box.height, cardRad, UiTokens.BORDER_HAIRLINE, borderCol)
+		}
 
-		// 2. 右侧开关与导航箭头（与 FancySwitch 100% 同源：使用主题强调色 t.accent + drawInsetWell 凹陷槽）
-		val rightControlEdge = if (feature.meta.supportsToggle) {
+		// 2. 右上角快捷总开关（与 FancySwitch 100% 同源）
+		if (feature.meta.supportsToggle) {
 			val track = switchTrackRect()
 			val trackRad = track.height * 0.5f
 			val offTrack = ColorUtil.mix(t.controlBg, t.controlHoverBg, swHp * 0.7f)
@@ -124,32 +126,55 @@ class FeatureOverviewRow(
 				alphaMul = 1f - swP,
 				snapPixels = false,
 			)
-			val knobPad = 1.6f
+			val knobPad = 1.55f
 			val knobR = (track.height - knobPad * 2f) * 0.5f
 			val travel = track.width - knobPad * 2f - knobR * 2f
 			val knobCx = track.x + knobPad + knobR + travel * swP
 			val knobCy = track.centerY
-			r.drawShadow(knobCx - knobR, knobCy - knobR + 0.5f, knobR * 2f, knobR * 2f, knobR, 1.3f, ColorUtil.withAlpha(t.shadow, if (t.lightTheme) 36 else 58))
+			r.drawShadow(knobCx - knobR, knobCy - knobR + 0.45f, knobR * 2f, knobR * 2f, knobR, 1.2f, ColorUtil.withAlpha(t.shadow, if (t.lightTheme) 36 else 56))
 			r.drawCircle(knobCx, knobCy, knobR, 0xFFFFFFFF.toInt())
-			track.x - 10f
-		} else {
-			bounds.right - 18f
 		}
 
-		val chevronCol = ColorUtil.lerp(t.textMuted, t.textPrimary, hp)
-		UiIcons.drawChevronRight(r, bounds.right - 5f, bounds.centerY, 8.5f, chevronCol)
+		// 3. 居中大号超椭圆图标座（36×36, cardRadius=9px）
+		val iconBoxSize = 36f
+		val iconBoxX = box.centerX - iconBoxSize * 0.5f
+		val iconBoxY = box.y + 18f
+		val iconBgOff = t.tileBg
+		val iconBgOn = ColorUtil.withAlpha(t.accent, if (t.lightTheme) 26 else 44)
+		val iconBg = ColorUtil.lerp(iconBgOff, iconBgOn, swP)
+		val iconRim = ColorUtil.lerp(
+			ColorUtil.multiplyAlpha(t.border, 0.55f),
+			ColorUtil.withAlpha(t.accent, if (t.lightTheme) 72 else 110),
+			swP,
+		)
+		val iconCol = ColorUtil.lerp(t.textMuted, t.accent, swP)
+		r.drawSquircleRect(iconBoxX, iconBoxY, iconBoxSize, iconBoxSize, cardRad, iconBg)
+		r.drawSquircleBorder(iconBoxX, iconBoxY, iconBoxSize, iconBoxSize, cardRad, UiTokens.BORDER_HAIRLINE, iconRim)
+		r.drawIcon(feature.meta.icon, box.centerX, iconBoxY + iconBoxSize * 0.5f, 17.5f, iconCol)
 
-		// 3. 中部双级语义排版（标题 BODY_MEDIUM + 简介 CAPTION 严格垂直居中）
-		val textX = badgeX + badgeSize + 10f
-		val textW = (rightControlEdge - textX).coerceAtLeast(32f)
-		val titleH = r.styledLineHeight(TextStyle.BODY_MEDIUM)
-		val descH = r.styledLineHeight(TextStyle.CAPTION)
-		val textGap = 2f
-		val textTop = bounds.y + (bounds.height - (titleH + textGap + descH)) * 0.5f
-
+		// 4. 居中双级排版（BODY_MEDIUM 功能名 + CAPTION 简介）
+		val innerW = (box.width - 18f).coerceAtLeast(36f)
+		val titleY = iconBoxY + iconBoxSize + 10f
 		val titleCol = if (isOn || !feature.meta.supportsToggle) t.textPrimary else t.textSecondary
-		r.drawStyledText(ctx.ellipsize(feature.meta.localizedTitle(), textW), textX, textTop, TextStyle.BODY_MEDIUM, titleCol)
-		r.drawStyledText(ctx.ellipsize(feature.meta.localizedSummary(), textW), textX, textTop + titleH + textGap, TextStyle.CAPTION, t.textSecondary)
+		r.drawCenteredStyledText(
+			ctx.ellipsize(feature.meta.localizedTitle(), innerW),
+			box.centerX,
+			titleY,
+			TextStyle.BODY_MEDIUM,
+			titleCol,
+		)
+
+		val summaryY = titleY + r.styledLineHeight(TextStyle.BODY_MEDIUM) + 3.5f
+		val capScaledW = innerW * (TextStyle.BODY.ptScale / TextStyle.CAPTION.ptScale)
+		r.drawCenteredStyledText(
+			ctx.ellipsize(feature.meta.localizedSummary(), capScaledW),
+			box.centerX,
+			summaryY,
+			TextStyle.CAPTION,
+			t.textSecondary,
+		)
+
+		r.popPose()
 	}
 
 	override fun mouseClicked(ctx: UiContext, mouseX: Double, mouseY: Double, button: Int): Boolean {
@@ -158,7 +183,7 @@ class FeatureOverviewRow(
 			pressingSwitch = true
 			return true
 		}
-		pressingRow = true
+		pressingTile = true
 		return true
 	}
 
@@ -171,8 +196,8 @@ class FeatureOverviewRow(
 			}
 			return true
 		}
-		if (pressingRow) {
-			pressingRow = false
+		if (pressingTile) {
+			pressingTile = false
 			if (isInteractiveAt(ctx, mouseX, mouseY) && !switchHitRect().contains(mouseX, mouseY)) {
 				host.navigateToFeature(feature.meta.id)
 			}
@@ -183,10 +208,70 @@ class FeatureOverviewRow(
 }
 
 /**
- * 管理系统首页「总览」页面构建器。
+ * 分类图标网格区块（与 [net.theresa.fancymc.components.FancyGroupedSection] 共享完全一致的标题与说明文字排版节奏）。
+ */
+class FeatureCategoryGrid(
+	val header: String,
+	val subtitle: String? = null,
+) : ContainerNode() {
+	private val grid = GridLayout(columns = 3, colGap = 10f, rowGap = 10f)
+
+	init {
+		addChild(grid)
+	}
+
+	fun addTile(tile: FeatureOverviewTile) {
+		grid.add(tile)
+	}
+
+	private fun resolveColumns(availableWidth: Float): Int =
+		if (availableWidth < 330f) 2 else 3
+
+	private fun headerHeight(): Float {
+		var h = 12.5f
+		if (!subtitle.isNullOrEmpty()) {
+			h += 2.5f + UiTokens.SECTION_FOOTER_LINE_H
+		}
+		return h + UiTokens.SECTION_HEADER_GAP
+	}
+
+	override fun measureHeight(availableWidth: Float): Float {
+		grid.columns = resolveColumns(availableWidth)
+		return headerHeight() + grid.measureHeight(availableWidth)
+	}
+
+	override fun layout(bounds: Rect) {
+		super.layout(bounds)
+		grid.columns = resolveColumns(bounds.width)
+		val hh = headerHeight()
+		grid.layout(Rect(bounds.x, bounds.y + hh, bounds.width, (bounds.height - hh).coerceAtLeast(0f)))
+	}
+
+	override fun onRender(ctx: UiContext) {
+		val r = ctx.renderer
+		val t = ctx.theme
+		val tx = bounds.x + 2f
+		val maxW = (bounds.width - 4f).coerceAtLeast(32f)
+		r.drawStyledText(ctx.ellipsize(header, maxW), tx, bounds.y, TextStyle.SECTION_TITLE, t.textPrimary)
+		if (!subtitle.isNullOrEmpty()) {
+			r.drawStyledText(ctx.ellipsize(subtitle, maxW), tx, bounds.y + 15f, TextStyle.CAPTION, t.textSecondary)
+		}
+		grid.render(ctx)
+	}
+
+	override fun matchesFilter(queryLower: String): Boolean {
+		if (queryLower.isEmpty()) return true
+		if (header.lowercase().contains(queryLower)) return true
+		if (subtitle?.lowercase()?.contains(queryLower) == true) return true
+		return grid.children.any { it.matchesFilter(queryLower) }
+	}
+}
+
+/**
+ * 管理系统首页「总览」页面构建器（现代桌面图标磁贴网格模式）。
  *
- * 动态消费 [FeatureRegistry] 中的全部已注册子功能，按功能分类组织展示与快捷开关，
- * 未来新增任意游戏功能自动出现在本页，无需改动一行总览代码。
+ * 动态消费 [FeatureRegistry] 中的全部已注册子功能，按分类渲染响应式 3 列图标磁贴，
+ * 未来新增任意游戏功能自动排入对应分类网格，零改动总览代码。
  */
 object OverviewPage {
 	fun build(root: UiBuilder, host: FeatureHost) {
@@ -204,19 +289,19 @@ object OverviewPage {
 		val categories = grouped.entries.toList()
 		for ((index, entry) in categories.withIndex()) {
 			val (category, list) = entry
-			val footer = if (index == categories.lastIndex) {
+			val subtitle = if (index == 0) {
 				I18n.tr("fancyminecraft.overview.status_footer", enabledCount, totalCount)
 			} else {
 				null
 			}
-			root.section(
+			val gridSection = FeatureCategoryGrid(
 				header = I18n.tr(category.labelKey),
-				footer = footer,
-			) {
-				for (feature in list) {
-					control(FeatureOverviewRow(feature, host))
-				}
+				subtitle = subtitle,
+			)
+			for (feature in list) {
+				gridSection.addTile(FeatureOverviewTile(feature, host))
 			}
+			root.add(gridSection)
 		}
 	}
 }

@@ -78,11 +78,11 @@ object HubSearchEngine {
 		}
 
 		if (matches.features.isNotEmpty()) {
-			root.section(header = I18n.tr("fancyminecraft.search.features_header")) {
-				for (feature in matches.features) {
-					control(FeatureOverviewRow(feature, host))
-				}
+			val gridSection = FeatureCategoryGrid(header = I18n.tr("fancyminecraft.search.features_header"))
+			for (feature in matches.features) {
+				gridSection.addTile(FeatureOverviewTile(feature, host))
 			}
+			root.add(gridSection)
 		}
 
 		if (matches.personalizationSections.isNotEmpty()) {

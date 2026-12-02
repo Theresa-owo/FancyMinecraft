@@ -22,7 +22,7 @@
 
   "fancyminecraft.overview.empty_header": "暂无功能",
   "fancyminecraft.overview.empty_desc": "当前没有已注册的功能模块。",
-  "fancyminecraft.overview.status_footer": "当前已启用 %d / %d 项功能，点击条目可展开详细设置。",
+  "fancyminecraft.overview.status_footer": "当前已启用 %d / %d 项功能，点击图标打开详细设置。",
 
   "fancyminecraft.search.empty_header": "未找到结果",
   "fancyminecraft.search.empty_desc": "没有与「%s」匹配的功能或设置。",

@@ -43,7 +43,8 @@ import net.theresa.fancymc.font.HdAtlasPage
 import net.theresa.fancymc.font.HdFontConfig
 import net.theresa.fancymc.font.HdFontEngine
 import net.theresa.fancymc.font.SkylineAtlasPacker
-import net.theresa.fancymc.hub.FeatureOverviewRow
+import net.theresa.fancymc.hub.FeatureCategoryGrid
+import net.theresa.fancymc.hub.FeatureOverviewTile
 import net.theresa.fancymc.hub.HubLayout
 import net.theresa.fancymc.hub.HubSearchEngine
 import net.theresa.fancymc.hub.OverviewPage
@@ -394,6 +395,30 @@ class UiCoreTest {
 	}
 
 	@Test
+	fun fancyDropdownHandlesWideTriggerAndLongScrollableOptionsSafely() {
+		var pickedIdx = -1
+		val options = (1..50).map { "System Font Option #$it" }
+		val dropdown = FancyDropdown(
+			label = "主字体",
+			options = options,
+			selectedIndex = 0,
+			onChanged = { idx, _ -> pickedIdx = idx },
+		)
+		// 宽表单行触发 trig.width = 240f（曾因 coerceIn(240f, 232f) 空区间抛出 IllegalArgumentException）
+		dropdown.layout(Rect(20f, 80f, 440f, UiTokens.CONTROL_H))
+		val ctx = testContext(recordingRenderer())
+		assertTrue(dropdown.mouseClicked(ctx, 350.0, 90.0, UiInput.LEFT_BUTTON))
+		assertTrue(ctx.overlays.hasActivePopup, "宽触发器 + 50 项超长下拉菜单必须无异常展开")
+
+		// 渲染、滚动并点击菜单内某一项
+		repeat(10) { ctx.overlays.render(ctx) }
+		assertTrue(ctx.overlays.mouseScrolled(ctx, 350.0, 150.0, 0.0, -4.0), "超长下拉菜单应支持滚轮平滑滚动")
+		assertTrue(ctx.overlays.mouseClicked(ctx, 350.0, 140.0, UiInput.LEFT_BUTTON))
+		assertTrue(pickedIdx > 0, "滚动后点击下拉选项应命中下方条目: $pickedIdx")
+		assertFalse(ctx.overlays.hasActivePopup)
+	}
+
+	@Test
 	fun interactiveClickAndTextFieldAreSafeWithoutRenderer() {
 		val ctx = testContext()
 		val tf = FancyTextField(value = "Fancy Desktop")
@@ -519,12 +544,14 @@ class UiCoreTest {
 		assertEquals(4, fontCol.children.size, "字体详情页应包含 4 个结构化分组（字体/渲染/微调/预览）")
 		assertEquals(7, personalizationCol.children.size, "个性化页面应由 7 个独立解耦分段装配而成")
 
-		// 验证总览行渲染、点击行跳转与点击开关启停
-		val firstRow = (overviewCol.children.first() as ContainerNode).children.first() as FeatureOverviewRow
-		firstRow.layout(Rect(0f, 0f, 420f, firstRow.measureHeight(420f)))
-		firstRow.render(ctx)
-		assertTrue(firstRow.mouseClicked(ctx, 80.0, 18.0, UiInput.LEFT_BUTTON))
-		assertTrue(firstRow.mouseReleased(ctx, 80.0, 18.0, UiInput.LEFT_BUTTON))
+		// 验证图标型总览磁贴渲染、点击卡片进入详情与点击右上角开关不触发跳转
+		val firstGrid = overviewCol.children.first() as FeatureCategoryGrid
+		val gridContainer = firstGrid.children.first() as ContainerNode
+		val firstTile = gridContainer.children.first() as FeatureOverviewTile
+		firstGrid.layout(Rect(0f, 0f, 440f, firstGrid.measureHeight(440f)))
+		firstGrid.render(ctx)
+		assertTrue(firstTile.mouseClicked(ctx, firstTile.bounds.centerX.toDouble(), firstTile.bounds.centerY.toDouble(), UiInput.LEFT_BUTTON))
+		assertTrue(firstTile.mouseReleased(ctx, firstTile.bounds.centerX.toDouble(), firstTile.bounds.centerY.toDouble(), UiInput.LEFT_BUTTON))
 		assertEquals(NativeFontFeature.ID, navigatedFeature)
 
 		// 动态插件扩展性验证：注册一个临时新功能，无需改任何管理页面代码即自动进入总览与 HUD 图层

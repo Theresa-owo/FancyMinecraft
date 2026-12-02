@@ -22,7 +22,7 @@
 
   "fancyminecraft.overview.empty_header": "No Features",
   "fancyminecraft.overview.empty_desc": "No features are currently registered.",
-  "fancyminecraft.overview.status_footer": "%d of %d features enabled. Click an item to configure.",
+  "fancyminecraft.overview.status_footer": "%d of %d features enabled. Click an icon to configure.",
 
   "fancyminecraft.search.empty_header": "No Results",
   "fancyminecraft.search.empty_desc": "No features or settings match \"%s\".",
