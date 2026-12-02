@@ -1,6 +1,8 @@
 package net.theresa.fancymc
 
+import com.google.gson.Gson
 import com.mojang.blaze3d.platform.InputConstants
+import net.minecraft.client.Minecraft
 import net.theresa.fancymc.animation.AnimatedColor
 import net.theresa.fancymc.animation.AnimatedFloat
 import net.theresa.fancymc.animation.Easing
@@ -25,21 +27,35 @@ import net.theresa.fancymc.core.Rect
 import net.theresa.fancymc.core.UiContext
 import net.theresa.fancymc.core.UiInput
 import net.theresa.fancymc.core.UiNode
-import net.theresa.fancymc.demo.DemoPages
-import net.theresa.fancymc.demo.FancyDemoScreen
-import net.theresa.fancymc.demo.FancyHudWidget
-import net.theresa.fancymc.demo.UiSpecPage
 import net.theresa.fancymc.dsl.UiBuilder
+import net.theresa.fancymc.feature.FancyFeature
+import net.theresa.fancymc.feature.FeatureBootstrap
+import net.theresa.fancymc.feature.FeatureCategory
+import net.theresa.fancymc.feature.FeatureHost
+import net.theresa.fancymc.feature.FeatureHudLayer
+import net.theresa.fancymc.feature.FeatureMeta
+import net.theresa.fancymc.feature.FeatureRegistry
+import net.theresa.fancymc.feature.font.NativeFontConfigCodec
+import net.theresa.fancymc.feature.font.NativeFontFeature
+import net.theresa.fancymc.feature.font.NativeFontSettings
 import net.theresa.fancymc.font.GlyphAlphaProcessor
 import net.theresa.fancymc.font.HdAtlasPage
+import net.theresa.fancymc.font.HdFontConfig
 import net.theresa.fancymc.font.HdFontEngine
 import net.theresa.fancymc.font.SkylineAtlasPacker
+import net.theresa.fancymc.hub.FeatureOverviewRow
+import net.theresa.fancymc.hub.HubLayout
+import net.theresa.fancymc.hub.HubSearchEngine
+import net.theresa.fancymc.hub.OverviewPage
+import net.theresa.fancymc.hub.personalization.PersonalizationRegistry
 import net.theresa.fancymc.i18n.I18n
 import net.theresa.fancymc.layout.Column
 import net.theresa.fancymc.layout.ContainerNode
 import net.theresa.fancymc.layout.Row
 import net.theresa.fancymc.layout.ScrollContainer
+import net.theresa.fancymc.render.BackdropBlurManager
 import net.theresa.fancymc.render.ColorUtil
+import net.theresa.fancymc.render.ScreenBlurProvider
 import net.theresa.fancymc.render.SquircleMath
 import net.theresa.fancymc.render.TextStyle
 import net.theresa.fancymc.render.UiIcon
@@ -56,9 +72,12 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.nio.file.Files
+import java.nio.file.Paths
 
 /**
- * FancyMinecraft 桌面设置工作台核心交互、GPU 解析几何数学、设计规范蓝图、4-Phase 字体与双向动效回归测试。
+ * FancyMinecraft 核心交互、GPU 解析几何数学、解耦管理系统、插件化子功能、
+ * 模块化配置、内嵌双语国际化、4-Phase 字体与设计规范回归测试集。
  */
 class UiCoreTest {
 	private fun testContext(renderer: UiRenderer? = null): UiContext = UiContext(
@@ -75,6 +94,22 @@ class UiCoreTest {
 		pointerAllowed = true,
 		focusedNode = null,
 	)
+
+	private fun testFeatureHost(
+		ctx: UiContext,
+		onNotify: (String, String, ToastManager.ToastType) -> Unit = { _, _, _ -> },
+		onRebuild: () -> Unit = {},
+		onSave: () -> Unit = {},
+		onNavigateFeature: (String) -> Unit = {},
+		onNavigatePersonalization: () -> Unit = {},
+	): FeatureHost = object : FeatureHost {
+		override fun interactionContext(): UiContext = ctx
+		override fun notify(title: String, message: String, type: ToastManager.ToastType) = onNotify(title, message, type)
+		override fun requestRebuild() = onRebuild()
+		override fun saveConfig() = onSave()
+		override fun navigateToFeature(featureId: String) = onNavigateFeature(featureId)
+		override fun navigateToPersonalization() = onNavigatePersonalization()
+	}
 
 	private fun recordingRenderer(
 		recordedTexts: MutableList<String> = mutableListOf(),
@@ -155,7 +190,7 @@ class UiCoreTest {
 		}
 
 		val unicodeKeys = HashSet<Int>()
-		for (cp in listOf(0x4E2D, 0x6587, 0x82F9, 0x679C, 0x2605, 0x0041)) {
+		for (cp in listOf(0x4E2D, 0x6587, 0x661F, 0x8FB0, 0x2605, 0x0041)) {
 			for (phase in 0..3) {
 				assertTrue(unicodeKeys.add(HdFontEngine.subpixelKey(cp, phase)))
 			}
@@ -222,46 +257,136 @@ class UiCoreTest {
 	}
 
 	@Test
-	fun configJsonRoundTripMigratesLegacyThemesAndClampsMaterial() {
-		val legacyPrefix = "legacy"
-		val sample = FancyConfig.Data(
-			themeId = "${legacyPrefix}_dark_elevated",
-			accentOverride = 0xFFFF2D55.toInt(),
-			windowMaterial = WindowMaterial.MICA,
-			blurStrength = 145,
-			windowOpacity = 0.1f,
-			languageMode = LanguageMode.EN_US,
-			clarityMode = ClarityMode.SUBPIXEL_4X_1X,
-			fontSizePt = 18.0f,
-			gamma = 0.2f,
-			sharpness = 2.0f,
-			hudTitle = "   ",
+	fun configV2AndLegacyV1MigrationPreserveSystemAndNativeFontSettings() {
+		val gson = Gson()
+		val v2Sample = FancyConfig.Data(
+			schemaVersion = FancyConfig.CURRENT_SCHEMA_VERSION,
+			system = FancyConfig.SystemData(
+				themeId = "legacy_dark_elevated",
+				accentOverride = 0xFFFF2D55.toInt(),
+				windowMaterial = WindowMaterial.MICA,
+				blurStrength = 145,
+				windowOpacity = 0.1f,
+				languageMode = LanguageMode.EN_US,
+			),
+			features = linkedMapOf(
+				NativeFontFeature.ID to gson.toJsonTree(
+					NativeFontSettings(
+						clarityMode = ClarityMode.SUBPIXEL_4X_1X,
+						fontSizePt = 18.0f,
+						gamma = 0.2f,
+						sharpness = 2.0f,
+					),
+				),
+			),
 		)
-		val restored = FancyConfig.fromJson(FancyConfig.toJson(sample))
-		assertEquals("fancy_midnight", restored.themeId)
-		assertEquals(WindowMaterial.MICA, restored.windowMaterial)
-		assertEquals(100, restored.blurStrength)
-		assertEquals(0.45f, restored.windowOpacity, 1e-4f)
-		assertEquals(LanguageMode.EN_US, restored.languageMode)
-		assertEquals(ClarityMode.SUBPIXEL_4X_1X, restored.clarityMode)
-		assertEquals(11.5f, restored.fontSizePt, 1e-4f)
-		assertEquals(0.55f, restored.gamma, 1e-4f)
-		assertEquals(0.50f, restored.sharpness, 1e-4f)
-		assertEquals("FancyHUD", restored.hudTitle)
+		val restoredV2 = FancyConfig.fromJson(FancyConfig.toJson(v2Sample))
+		assertEquals(FancyConfig.CURRENT_SCHEMA_VERSION, restoredV2.schemaVersion)
+		assertEquals("fancy_midnight", restoredV2.system.themeId)
+		assertEquals(WindowMaterial.MICA, restoredV2.system.windowMaterial)
+		assertEquals(100, restoredV2.system.blurStrength)
+		assertEquals(0.45f, restoredV2.system.windowOpacity, 1e-4f)
+		assertEquals(LanguageMode.EN_US, restoredV2.system.languageMode)
+
+		val decodedFont = gson.fromJson(restoredV2.features[NativeFontFeature.ID], NativeFontSettings::class.java).sanitize()
+		assertEquals(ClarityMode.SUBPIXEL_4X_1X, decodedFont.clarityMode)
+		assertEquals(11.5f, decodedFont.fontSizePt, 1e-4f)
+		assertEquals(0.55f, decodedFont.gamma, 1e-4f)
+		assertEquals(0.50f, decodedFont.sharpness, 1e-4f)
+
+		// 验证旧版扁平 v1 settings.json 自动迁移至 system + features.native_font 并丢弃已废弃 hud* 字段
+		val legacyV1Json = """
+			{
+			  "themeId": "fancy_light",
+			  "windowMaterial": "FROSTED",
+			  "blurStrength": 80,
+			  "windowOpacity": 0.78,
+			  "languageMode": "ZH_CN",
+			  "fontEnabled": false,
+			  "fontSizePt": 10.5,
+			  "gamma": 1.15,
+			  "hudEnabled": true,
+			  "hudTitle": "OldDemoHud"
+			}
+		""".trimIndent()
+		val migrated = FancyConfig.fromJson(legacyV1Json)
+		assertEquals(FancyConfig.CURRENT_SCHEMA_VERSION, migrated.schemaVersion)
+		assertEquals("fancy_light", migrated.system.themeId)
+		assertEquals(80, migrated.system.blurStrength)
+		assertEquals(LanguageMode.ZH_CN, migrated.system.languageMode)
+		assertTrue(migrated.features.containsKey(NativeFontFeature.ID))
+		assertFalse(migrated.features.containsKey("hud"))
+
+		val migratedFont = gson.fromJson(migrated.features[NativeFontFeature.ID], NativeFontSettings::class.java).sanitize()
+		assertFalse(migratedFont.enabled)
+		assertEquals(10.5f, migratedFont.fontSizePt, 1e-4f)
+		assertEquals(1.15f, migratedFont.gamma, 1e-4f)
+
+		// 编解码器重置不会破坏运行时默认参数
+		val prevEnabled = HdFontConfig.enabled
+		try {
+			NativeFontConfigCodec.resetToDefaults()
+			assertTrue(HdFontConfig.enabled)
+			assertEquals(9.0f, HdFontConfig.fontSizePt, 1e-4f)
+		} finally {
+			HdFontConfig.enabled = prevEnabled
+		}
 	}
 
 	@Test
-	fun i18nSwitchesBilingualStringsAndFormatsSafely() {
+	fun bundledI18nTablesAreCompleteConsistentAndSwitchCleanly() {
+		val zh = I18n.table("zh_cn")
+		val en = I18n.table("en_us")
+		assertTrue(zh.size >= 100, "内嵌 zh_cn.json 应完整加载: ${zh.size}")
+		assertEquals(zh.keys, en.keys, "zh_cn.json 与 en_us.json 键集合必须 100% 完全一致")
+
+		val placeholderRegex = Regex("%(?:\\d+\\$)?[\\-+# 0,(]*(?:\\d+)?(?:\\.\\d+)?[a-zA-Z%]")
+		for ((key, zhVal) in zh) {
+			val enVal = en.getValue(key)
+			assertTrue(zhVal.isNotBlank(), "中文翻译不能为空: $key")
+			assertTrue(enVal.isNotBlank(), "英文翻译不能为空: $key")
+			val zhPlaceholders = placeholderRegex.findAll(zhVal).map { it.value }.toList()
+			val enPlaceholders = placeholderRegex.findAll(enVal).map { it.value }.toList()
+			assertEquals(zhPlaceholders, enPlaceholders, "中英文占位符签名必须匹配: $key")
+		}
+
+		// 静态扫描客户端源码中的所有翻译键，确保无任何死键或漏翻键
+		val srcRoot = Paths.get("src/client")
+		if (Files.exists(srcRoot)) {
+			val keyLiteralRegex = Regex("\"(fancyminecraft\\.[a-z0-9_.-]+|key\\.(?:category\\.)?fancyminecraft\\.[a-z0-9_.-]+)\"")
+			val referencedKeys = LinkedHashSet<String>()
+			Files.walk(srcRoot).use { stream ->
+				stream.filter { Files.isRegularFile(it) }.forEach { path ->
+					val name = path.fileName.toString()
+					if (name.endsWith(".kt") || name.endsWith(".java")) {
+						val content = Files.readString(path)
+						for (m in keyLiteralRegex.findAll(content)) {
+							referencedKeys.add(m.groupValues[1])
+						}
+					}
+				}
+			}
+			assertTrue(referencedKeys.isNotEmpty())
+			for (k in referencedKeys) {
+				assertTrue(zh.containsKey(k), "zh_cn.json 缺少源码引用的翻译键: $k")
+				assertTrue(en.containsKey(k), "en_us.json 缺少源码引用的翻译键: $k")
+			}
+		}
+
 		val prev = FancyConfig.languageMode
 		try {
 			FancyConfig.languageMode = LanguageMode.ZH_CN
 			assertTrue(I18n.isChinese())
-			assertEquals("Fancy 设置", I18n.tr("app.settings_title"))
-			assertEquals("144 FPS", I18n.tr("app.fps_badge", 144))
+			assertEquals("总览", I18n.tr("fancyminecraft.nav.overview"))
+			assertEquals("个性化", I18n.tr("fancyminecraft.nav.personalization"))
+			assertEquals("字体", I18n.tr("fancyminecraft.feature.native_font.title"))
+			assertEquals("144 FPS", I18n.tr("fancyminecraft.app.fps_badge", 144))
 
 			FancyConfig.languageMode = LanguageMode.EN_US
 			assertFalse(I18n.isChinese())
-			assertEquals("Fancy Settings", I18n.tr("app.settings_title"))
+			assertEquals("Overview", I18n.tr("fancyminecraft.nav.overview"))
+			assertEquals("Personalization", I18n.tr("fancyminecraft.nav.personalization"))
+			assertEquals("Fonts", I18n.tr("fancyminecraft.feature.native_font.title"))
 			assertEquals("unknown.key.test", I18n.tr("unknown.key.test"))
 		} finally {
 			FancyConfig.languageMode = prev
@@ -341,43 +466,150 @@ class UiCoreTest {
 	}
 
 	@Test
-	fun demoScreenBlurOverrideRemainsInactiveOutsideScreen() {
-		assertFalse(FancyDemoScreen.isBlurOverrideActive())
-		assertEquals(0, FancyDemoScreen.getDynamicBlurStrength())
+	fun backdropBlurManagerIsDecoupledViaScreenBlurProvider() {
+		assertFalse(BackdropBlurManager.isScreenBlurOverrideActive())
+		assertEquals(0, BackdropBlurManager.screenDynamicBlurStrength())
+
+		val prevMat = FancyConfig.windowMaterial
+		val stub = object : ScreenBlurProvider {
+			override fun isBlurOverrideActive(): Boolean = true
+			override fun getDynamicBlurStrength(): Int = 76
+		}
+		try {
+			FancyConfig.windowMaterial = WindowMaterial.FROSTED
+			BackdropBlurManager.attachScreenBlurProvider(stub)
+			assertTrue(BackdropBlurManager.isScreenBlurOverrideActive())
+			assertEquals(76, BackdropBlurManager.screenDynamicBlurStrength())
+		} finally {
+			BackdropBlurManager.detachScreenBlurProvider(stub)
+			FancyConfig.windowMaterial = prevMat
+		}
+		assertFalse(BackdropBlurManager.isScreenBlurOverrideActive())
 	}
 
 	@Test
-	fun allFiveDemoPagesBuildWithZeroSideEffectsAndTriggerOnlyOnClick() {
-		val ctx = testContext()
+	fun featureRegistryAndHubPagesDecouplingWorkWithoutSideEffects() {
+		FeatureBootstrap.ensureRegistered()
+		assertNotNull(FeatureRegistry.findById(NativeFontFeature.ID))
+
+		val ctx = testContext(recordingRenderer())
 		var toastCount = 0
 		var rebuildCount = 0
-		val onToast: (String, String, ToastManager.ToastType) -> Unit = { _, _, _ -> toastCount++ }
-		val onRebuild: () -> Unit = { rebuildCount++ }
+		var navigatedFeature: String? = null
+		val host = testFeatureHost(
+			ctx = ctx,
+			onNotify = { _, _, _ -> toastCount++ },
+			onRebuild = { rebuildCount++ },
+			onNavigateFeature = { navigatedFeature = it },
+		)
 
-		val galleryCol = Column()
-		DemoPages.buildAppearancePage(UiBuilder(Column()), { ctx }, onRebuild, onToast)
-		DemoPages.buildGeneralPage(UiBuilder(Column()), { ctx }, onRebuild, onToast)
-		DemoPages.buildFontStudioPage(UiBuilder(Column()), onRebuild, onToast)
-		DemoPages.buildGalleryPage(UiBuilder(galleryCol), { ctx }, onRebuild, onToast)
-		DemoPages.buildHudPage(UiBuilder(Column()), onToast)
+		val overviewCol = Column(gap = UiTokens.SECTION_GAP)
+		OverviewPage.build(UiBuilder(overviewCol), host)
 
+		val fontCol = Column(gap = UiTokens.SECTION_GAP)
+		NativeFontFeature.buildSettings(UiBuilder(fontCol), host)
+
+		val personalizationCol = Column(gap = UiTokens.SECTION_GAP)
+		PersonalizationRegistry.buildAll(UiBuilder(personalizationCol), host)
+
+		// 构建所有页面必须 0 副作用
 		assertEquals(0, toastCount)
 		assertEquals(0, rebuildCount)
 		assertFalse(ctx.overlays.hasActivePopup)
+		assertEquals(4, fontCol.children.size, "字体详情页应包含 4 个结构化分组（字体/渲染/微调/预览）")
+		assertEquals(7, personalizationCol.children.size, "个性化页面应由 7 个独立解耦分段装配而成")
 
-		fun findFirstClickableButton(node: UiNode): FancyButton? {
-			if (node is FancyButton && node.onClick != null) return node
-			if (node is ContainerNode) {
-				for (c in node.children) findFirstClickableButton(c)?.let { return it }
-			}
-			return null
+		// 验证总览行渲染、点击行跳转与点击开关启停
+		val firstRow = (overviewCol.children.first() as ContainerNode).children.first() as FeatureOverviewRow
+		firstRow.layout(Rect(0f, 0f, 420f, firstRow.measureHeight(420f)))
+		firstRow.render(ctx)
+		assertTrue(firstRow.mouseClicked(ctx, 80.0, 18.0, UiInput.LEFT_BUTTON))
+		assertTrue(firstRow.mouseReleased(ctx, 80.0, 18.0, UiInput.LEFT_BUTTON))
+		assertEquals(NativeFontFeature.ID, navigatedFeature)
+
+		// 动态插件扩展性验证：注册一个临时新功能，无需改任何管理页面代码即自动进入总览与 HUD 图层
+		val dummyHud = object : FeatureHudLayer {
+			override val id: String = "test_dummy_hud"
+			override fun isVisible(mc: Minecraft): Boolean = true
+			override fun render(mc: Minecraft, renderer: UiRenderer, theme: UiTheme, deltaSeconds: Float) {}
 		}
-		val targetBtn = findFirstClickableButton(galleryCol)
-		assertNotNull(targetBtn)
-		targetBtn!!.layout(Rect(10f, 10f, 80f, 22f))
-		assertTrue(targetBtn.mouseClicked(ctx, 40.0, 20.0, UiInput.LEFT_BUTTON))
-		assertTrue(targetBtn.mouseReleased(ctx, 40.0, 20.0, UiInput.LEFT_BUTTON))
-		assertEquals(1, toastCount)
+		val dummyFeature = object : FancyFeature {
+			override val meta = FeatureMeta(
+				id = "test_dummy_feature",
+				titleKey = "fancyminecraft.category.hud",
+				summaryKey = "fancyminecraft.category.hud",
+				icon = UiIcon.WIDGET,
+				category = FeatureCategory.HUD,
+				order = 99,
+			)
+			override var enabled: Boolean = true
+			override fun setEnabled(enabled: Boolean, host: FeatureHost?) { this.enabled = enabled }
+			override fun hudLayer(): FeatureHudLayer = dummyHud
+			override fun buildSettings(root: UiBuilder, host: FeatureHost) {
+				root.section(header = "Dummy") { switch(label = "Enabled", checked = enabled) }
+			}
+		}
+		try {
+			FeatureRegistry.register(dummyFeature)
+			val expandedOverview = Column(gap = UiTokens.SECTION_GAP)
+			OverviewPage.build(UiBuilder(expandedOverview), host)
+			assertTrue(expandedOverview.children.size >= 2, "新增不同分类子功能后总览页应自动增列新分类分组")
+			assertTrue(FeatureRegistry.activeHudLayers().any { it.id == dummyHud.id })
+		} finally {
+			FeatureRegistry.unregister(dummyFeature.meta.id)
+		}
+		assertFalse(FeatureRegistry.activeHudLayers().any { it.id == dummyHud.id })
+	}
+
+	@Test
+	fun hubLayoutMaintainsNonOverlappingGeometryAcrossStandardAndCompactScreens() {
+		for ((w, h) in listOf(1600 to 900, 1280 to 720, 854 to 480, 640 to 360, 480 to 290)) {
+			val layout = HubLayout.compute(w, h)
+			assertTrue(layout.windowRect.width <= UiTokens.WINDOW_MAX_W + 1f)
+			assertTrue(layout.windowRect.height <= UiTokens.WINDOW_MAX_H + 1f)
+			assertTrue(layout.sidebarRect.width in (UiTokens.SIDEBAR_MIN_W - 1f)..(UiTokens.SIDEBAR_MAX_W + 1f))
+			assertEquals(UiTokens.TOPBAR_H, layout.topbarRect.height, 1f)
+			assertTrue(layout.searchBoxRect.bottom <= layout.profileRowRect.y + 0.5f)
+			assertTrue(layout.profileRowRect.bottom <= layout.overviewRowRect.y + 0.5f)
+			assertTrue(layout.overviewRowRect.bottom <= layout.featuresViewportRect.y + 0.5f)
+			assertTrue(layout.featuresViewportRect.bottom <= layout.personalizationRowRect.y + 0.5f)
+			if (layout.showSidebarFooter) {
+				assertTrue(layout.personalizationRowRect.bottom <= layout.footerRowRect.y + 0.5f)
+			}
+		}
+	}
+
+	@Test
+	fun hubSearchEngineSupportsLocalFilteringAndGlobalCrossFeatureLookup() {
+		FeatureBootstrap.ensureRegistered()
+		val prevLang = FancyConfig.languageMode
+		try {
+			FancyConfig.languageMode = LanguageMode.EN_US
+			val ctx = testContext()
+			val host = testFeatureHost(ctx)
+			val col = Column()
+			PersonalizationRegistry.buildAll(UiBuilder(col), host)
+			val scroll = ScrollContainer(col)
+			scroll.layout(Rect(0f, 0f, 400f, 300f))
+
+			assertTrue(HubSearchEngine.filterPage(scroll, "mica"))
+			assertTrue(col.children.any { it.visible })
+
+			assertFalse(HubSearchEngine.filterPage(scroll, "zzzz_no_match_xyz"))
+			assertTrue(col.children.none { it.visible })
+
+			assertTrue(HubSearchEngine.filterPage(scroll, ""))
+			assertTrue(col.children.all { it.visible })
+
+			// 跨模块全局搜索：搜索字体关键词命中 NativeFontFeature，搜索语言命中 PersonalizationSection
+			val fontHits = HubSearchEngine.searchGlobal("freetype")
+			assertTrue(fontHits.features.any { it.meta.id == NativeFontFeature.ID })
+
+			val langHits = HubSearchEngine.searchGlobal("language")
+			assertTrue(langHits.personalizationSections.any { it.id == "language" })
+		} finally {
+			FancyConfig.languageMode = prevLang
+		}
 	}
 
 	@Test
@@ -426,43 +658,17 @@ class UiCoreTest {
 		repeat(25) { renderCtx.overlays.render(renderCtx) }
 		assertTrue(lastOpen > 0.85f)
 
-		// 非即时关闭：触发退场动画逐渐归零，随后自动卸载
 		renderCtx.overlays.dismissPopup()
 		assertFalse(renderCtx.overlays.hasActivePopup)
 		renderCtx.overlays.render(renderCtx)
 		assertTrue(lastOpen > 0.05f, "关闭弹窗应播放平滑缩隐动画而非瞬间清零")
 		repeat(80) { renderCtx.overlays.render(renderCtx) }
 
-		// Toast 队列滑入、局部毛玻璃绘制及平滑补位退场
 		renderCtx.toasts.push("Notice 1", "First", ToastManager.ToastType.INFO, durationSeconds = 1.2f)
 		renderCtx.toasts.push("Notice 2", "Second", ToastManager.ToastType.SUCCESS, durationSeconds = 3.0f)
 		assertEquals(2, renderCtx.toasts.activeCount)
 		repeat(10) { renderCtx.toasts.render(renderCtx) }
 		assertTrue(frostedCount > 0, "毛玻璃模式下通知横幅应通过 drawFrostedRect 绘制局部高斯毛玻璃")
-	}
-
-	@Test
-	fun searchFilterMatchesSectionsAndRestoresOnClear() {
-		val prevLang = FancyConfig.languageMode
-		try {
-			FancyConfig.languageMode = LanguageMode.EN_US
-			val ctx = testContext()
-			val col = Column()
-			DemoPages.buildAppearancePage(UiBuilder(col), { ctx }, {}, { _, _, _ -> })
-			val scroll = ScrollContainer(col)
-			scroll.layout(Rect(0f, 0f, 400f, 300f))
-
-			assertTrue(DemoPages.applySearchFilter(scroll, "mica"))
-			assertTrue(col.children.any { it.visible })
-
-			assertFalse(DemoPages.applySearchFilter(scroll, "zzzz_no_match_xyz"))
-			assertTrue(col.children.none { it.visible })
-
-			assertTrue(DemoPages.applySearchFilter(scroll, ""))
-			assertTrue(col.children.all { it.visible })
-		} finally {
-			FancyConfig.languageMode = prevLang
-		}
 	}
 
 	@Test
@@ -477,7 +683,7 @@ class UiCoreTest {
 	}
 
 	@Test
-	fun allUserFacingTextsAndSourceNamesContainNoLegacyOsBrandTerms() {
+	fun noDemoPackageOrLegacyOsBrandTermsExistInClientSources() {
 		val termMac = "mac"
 		val termOs = "os"
 		val termI = "i"
@@ -491,28 +697,29 @@ class UiCoreTest {
 		}
 		for (preset in ThemeManager.presets) {
 			assertFalse(
-				forbidden.containsMatchIn(preset.displayName),
-				"主题显示名不应包含系统品牌字样: ${preset.displayName}",
+				forbidden.containsMatchIn(preset.localizedName()),
+				"主题显示名不应包含系统品牌字样: ${preset.localizedName()}",
 			)
 			assertFalse(
 				forbidden.containsMatchIn(preset.id),
 				"主题 ID 不应包含系统品牌字样: ${preset.id}",
 			)
 		}
-		assertFalse(forbidden.containsMatchIn(net.theresa.fancymc.demo.DemoState.galleryText))
-		assertFalse(forbidden.containsMatchIn(net.theresa.fancymc.demo.DemoState.hudTitle))
 
-		// 校验客户端源码文件名与类型声明彻底不含旧前缀
-		val srcRoot = java.nio.file.Paths.get("src/client")
-		if (java.nio.file.Files.exists(srcRoot)) {
+		// 确保 demo 包已彻底清除，且客户端源码无任何 demo 包引用或旧系统前缀
+		assertFalse(Files.exists(Paths.get("src/client/kotlin/net/theresa/fancymc/demo")), "demo 包必须已彻底删除")
+
+		val srcRoot = Paths.get("src/client")
+		if (Files.exists(srcRoot)) {
 			val badNameRegex = Regex("(?i)($termMac$termOs|\\b$termI$termOs|${termI}os[A-Z0-9_])")
 			val declRegex = Regex("\\b(class|object|interface|enum\\s+class)\\s+([A-Za-z0-9_]+)")
-			java.nio.file.Files.walk(srcRoot).use { stream ->
-				stream.filter { java.nio.file.Files.isRegularFile(it) }.forEach { path ->
+			Files.walk(srcRoot).use { stream ->
+				stream.filter { Files.isRegularFile(it) }.forEach { path ->
 					val fileName = path.fileName.toString()
 					assertFalse(badNameRegex.containsMatchIn(fileName), "源文件名不应包含旧系统前缀: $fileName")
 					if (fileName.endsWith(".kt") || fileName.endsWith(".java") || fileName.endsWith(".fsh") || fileName.endsWith(".vsh")) {
-						val content = java.nio.file.Files.readString(path)
+						val content = Files.readString(path)
+						assertFalse(content.contains("net.theresa.fancymc.demo"), "生产代码不应引用已移除的 demo 包: $fileName")
 						for (m in declRegex.findAll(content)) {
 							val typeName = m.groupValues[2]
 							assertFalse(badNameRegex.containsMatchIn(typeName), "类/对象命名不应包含旧系统前缀: $typeName in $fileName")
@@ -534,8 +741,8 @@ class UiCoreTest {
 		assertEquals(20f, btnA.measureHeight(400f), 1e-3f)
 		assertEquals(20f, FancySwitch("开关").measureHeight(400f), 1e-3f)
 		assertEquals(20f, FancySlider("强度").measureHeight(400f), 1e-3f)
-		assertEquals(20f, FancySegmentedControl(listOf("毛玻璃", "云母", "纯色"), label = "表面材质").measureHeight(400f), 1e-3f)
-		assertEquals(20f, FancyDropdown(label = "字体方案", options = listOf("默认")).measureHeight(400f), 1e-3f)
+		assertEquals(20f, FancySegmentedControl(listOf("毛玻璃", "云母", "纯色"), label = "窗口材质").measureHeight(400f), 1e-3f)
+		assertEquals(20f, FancyDropdown(label = "预设方案", options = listOf("默认")).measureHeight(400f), 1e-3f)
 		assertEquals(20f, FancyTextField(label = "标题").measureHeight(400f), 1e-3f)
 
 		val row = Row(gap = 8f, align = Row.Alignment.END).apply {
@@ -557,7 +764,6 @@ class UiCoreTest {
 			assertTrue(preset.surfaceRadius > preset.controlRadius)
 			assertTrue(preset.controlRadius > preset.innerControlRadius)
 			assertTrue(preset.innerControlRadius >= 3f)
-			// 严格数学同心等式：R_outer = R_inner + padding
 			assertEquals(preset.controlRadius + UiTokens.WINDOW_CORNER_PAD, preset.windowRadius, 1e-4f)
 			assertEquals(preset.controlRadius + UiTokens.POPOVER_PAD, preset.cardRadius, 1e-4f)
 			assertEquals(preset.innerControlRadius + 1.5f, preset.controlRadius, 1e-4f)
@@ -575,19 +781,16 @@ class UiCoreTest {
 		scroll.layout(Rect(0f, 0f, 400f, 180f))
 
 		val ctx = testContext(recordingRenderer())
-		// 向下滚动，使第一个按钮进入顶栏遮挡区内
 		scroll.mouseScrolled(ctx, 100.0, 100.0, 0.0, -3.0)
 		repeat(20) { scroll.render(ctx) }
 		assertTrue(scroll.visualScrollOffset > 10f, "滚动后 visualScrollOffset 应反映平滑偏移供顶栏毛玻璃使用")
 
-		// 点击顶栏遮挡区域（y = 18 < 36）必须被屏蔽，绝不误触被遮挡的底层按钮
 		assertFalse(scroll.mouseClicked(ctx, 100.0, 18.0, UiInput.LEFT_BUTTON))
 		assertEquals(0, clicked)
 	}
 
 	@Test
 	fun designTokensAndSemanticThemeSurfacesAreConsistent() {
-		// 三套主题各自拥有独立且非透明的语义表面色，确保浅色/深色/午夜三套主题色温 100% 联动
 		val popovers = ThemeManager.presets.map { it.popoverBg }.toSet()
 		val controls = ThemeManager.presets.map { it.controlSurface }.toSet()
 		val tiles = ThemeManager.presets.map { it.tileBg }.toSet()
@@ -606,11 +809,9 @@ class UiCoreTest {
 			assertTrue(ColorUtil.alpha(preset.focusRing) > 160)
 		}
 
-		// 唯一表单右栏宽度策略在常规桌面宽度下给出一致且合理的列宽
 		val colW = UiTokens.formRightColWidth(440f)
 		assertTrue(colW in 136f..240f)
 
-		// 图标按钮自然宽度使用 BODY 排版估算，纯图标工具栏关闭按钮严格保持 1:1 等边正方形 (CONTROL_H × CONTROL_H)
 		val iconBtn = FancyButton("午夜", leadingIcon = UiIcon.APPEARANCE)
 		val naturalW = iconBtn.measureNaturalWidth()
 		assertTrue(naturalW in 44f..110f, "带图标的桌面顶栏按钮自然宽度应精巧适中: $naturalW")
@@ -622,16 +823,14 @@ class UiCoreTest {
 		assertEquals(6f, ThemeManager.presets.first().controlRadius, 1e-4f)
 		assertEquals(12f, ThemeManager.presets.first().windowRadius, 1e-4f)
 
-		// 强调色行与取色器行高度 100% 统一为 UiTokens.CONTROL_H，杜绝同卡上下行距失衡
 		val accentPicker = FancyAccentColorPicker(
 			options = listOf(FancyAccentColorPicker.AccentOption("blue", 0xFF2563EB.toInt(), "蓝")),
 			selectedKey = "blue",
-			label = "主题强调色",
+			label = "预设颜色",
 		)
 		assertEquals(UiTokens.CONTROL_H, accentPicker.measureHeight(400f), 1e-3f)
 		assertEquals(UiTokens.CONTROL_H, FancyColorPicker("色井").measureHeight(400f), 1e-3f)
 
-		// 排版字重分级完整：标题与分组标题为 SEMIBOLD，选中项为 MEDIUM，正文与说明为 REGULAR
 		assertEquals(net.theresa.fancymc.render.FontWeight.SEMIBOLD, TextStyle.HEADLINE.weight)
 		assertEquals(net.theresa.fancymc.render.FontWeight.SEMIBOLD, TextStyle.SECTION_TITLE.weight)
 		assertEquals(net.theresa.fancymc.render.FontWeight.MEDIUM, TextStyle.BODY_MEDIUM.weight)
@@ -641,14 +840,12 @@ class UiCoreTest {
 
 	@Test
 	fun refactoringUiDepthAndCoolSlateHierarchyHoldStrictly() {
-		// 浅色主题：摒弃纯黑 #000000 文字，采用饱和冷蓝岩灰阶（Blue > Red），凹陷槽明度低于纯白凸起表面
 		val light = UiTheme.LIGHT
 		assertNotEquals(0xFF000000.toInt(), light.textPrimary)
 		assertTrue(ColorUtil.blue(light.textPrimary) > ColorUtil.red(light.textPrimary))
 		assertTrue(ColorUtil.blue(light.textSecondary) > ColorUtil.red(light.textSecondary))
 		assertTrue(ColorUtil.luminance(light.controlBg) < ColorUtil.luminance(light.controlSurface))
 
-		// 深色与午夜主题：严格满足 Inset Well < Card < Raised Surface < Popover 亮度景深递进
 		for (dark in listOf(UiTheme.DARK, UiTheme.MIDNIGHT)) {
 			val wellLum = ColorUtil.luminance(dark.controlBg)
 			val cardLum = ColorUtil.luminance(dark.cardBg)
@@ -663,30 +860,7 @@ class UiCoreTest {
 	}
 
 	@Test
-	fun uiSpecPageBuildsAndRendersAllBlueprintsAndAlignmentBench() {
-		var toastCount = 0
-		val recordedTexts = mutableListOf<String>()
-		var shapeCount = 0
-		val renderCtx = testContext(recordingRenderer(recordedTexts, onShape = { shapeCount++ }))
-
-		val specCol = Column(gap = UiTokens.SECTION_GAP)
-		UiSpecPage.build(UiBuilder(specCol)) { _, _, _ -> toastCount++ }
-		assertEquals(0, toastCount)
-		assertEquals(7, specCol.children.size, "UI 设计规范页应包含 7 个结构化规范分组模块")
-
-		val totalH = specCol.measureHeight(468f)
-		assertTrue(totalH > 600f, "UI 设计规范页高度应完整容纳全部蓝图与检验台: $totalH")
-		specCol.layout(Rect(0f, 0f, 468f, totalH))
-		specCol.render(renderCtx)
-
-		assertTrue(shapeCount > 80, "规范蓝图画布应输出完整的标尺、圆角、景深样块与组件几何图形: $shapeCount")
-		assertTrue(recordedTexts.any { it.contains("windowRadius") })
-		assertTrue(recordedTexts.any { it.contains("Section") })
-		assertTrue(recordedTexts.any { it.contains("0. Inset") })
-	}
-
-	@Test
-	fun redesignedHudWidgetAndNotificationsUseTranslucentFloatingGlassAndTypographyHierarchy() {
+	fun globalNotificationsUseTranslucentFloatingGlassAndTypographyHierarchy() {
 		val prevMaterial = FancyConfig.windowMaterial
 		val prevStrength = FancyConfig.blurStrength
 		try {
@@ -726,31 +900,6 @@ class UiCoreTest {
 				override fun popPose() {}
 			}
 
-			// 1. 验证重做后的 HUD 卡片走悬浮微玻璃 (mode=3)、通透底色且完整绘制标题/FPS/XYZ/朝向
-			FancyHudWidget.render(
-				r = inspectorRenderer,
-				t = UiTheme.DARK,
-				snapshot = FancyHudWidget.Snapshot("FancyHUD", 144, 128, 64, -32, "N"),
-				x = 14f,
-				y = 14f,
-				scale = 1f,
-				radius = 10f,
-				opacity = 0.85f,
-				accent = UiTheme.DARK.accent,
-				showCoords = true,
-				useLiveFrostedGlass = true,
-			)
-			assertEquals(listOf(3), frostedModes, "毛玻璃模式下 HUD 应使用悬浮微玻璃 materialMode=3")
-			assertTrue(frostedAlphas.first() in 80..185, "HUD 玻璃底色应保持真实通透感而非不透明盖死模糊: ${frostedAlphas.first()}")
-			assertTrue(styledDraws.any { it.first == "FancyHUD" && it.second == TextStyle.BODY_MEDIUM })
-			assertTrue(styledDraws.any { it.first == "144 FPS" })
-			assertTrue(styledDraws.any { it.first == "128" } && styledDraws.any { it.first == "-32" })
-			assertTrue(styledDraws.any { it.first == "N" })
-
-			// 2. 验证重做后的 Notification 使用悬浮微玻璃、BODY_MEDIUM 标题、悬停暂停与点击退场
-			frostedModes.clear()
-			frostedAlphas.clear()
-			styledDraws.clear()
 			val tm = ToastManager()
 			tm.push("玻璃通知标题", "高斯模糊与倒计时细条", ToastManager.ToastType.SUCCESS, durationSeconds = 1.5f)
 			val ctx = testContext(inspectorRenderer)
@@ -759,7 +908,6 @@ class UiCoreTest {
 			assertTrue(frostedAlphas.all { it in 100..185 }, "通知横幅玻璃底色应保持清晰通透: ${frostedAlphas.firstOrNull()}")
 			assertTrue(styledDraws.any { it.first == "玻璃通知标题" && it.second == TextStyle.BODY_MEDIUM })
 
-			// 点击通知卡片触发平滑退场
 			assertTrue(tm.mouseClicked(720.0, 26.0, UiInput.LEFT_BUTTON))
 			repeat(90) { tm.render(ctx) }
 			assertEquals(0, tm.activeCount, "点击关闭后通知应平滑滑出并清空队列")
