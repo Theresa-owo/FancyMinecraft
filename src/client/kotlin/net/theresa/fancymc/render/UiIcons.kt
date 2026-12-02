@@ -36,6 +36,11 @@ enum class UiIcon {
 	CHEVRON_UP_DOWN,
 	CLOSE_X,
 	SEARCH,
+	PLAY,
+	GLOBE,
+	CLOUD,
+	ACCESSIBILITY,
+	POWER,
 }
 
 object UiIcons {
@@ -212,6 +217,47 @@ object UiIcons {
 			val lens = abs(hypot(x + 0.13f, y + 0.13f) - 0.48f) - 0.095f
 			val handle = sdSegment(x, y, 0.24f, 0.24f, 0.64f, 0.64f, 0.10f)
 			min(lens, handle)
+		}
+		UiIcon.PLAY -> {
+			// 均衡现代播放三角轮廓（视觉重心略右移，与光学中心完全对齐）
+			val e1 = sdSegment(x, y, -0.34f, -0.54f, 0.56f, 0f, 0.098f)
+			val e2 = sdSegment(x, y, 0.56f, 0f, -0.34f, 0.54f, 0.098f)
+			val e3 = sdSegment(x, y, -0.34f, 0.54f, -0.34f, -0.54f, 0.098f)
+			min(min(e1, e2), e3)
+		}
+		UiIcon.GLOBE -> {
+			// 多人游戏地球：外圆环 + 水平赤道 + 纵向双弧经线
+			val outer = abs(hypot(x, y) - 0.64f) - 0.085f
+			val equator = sdSegment(x, y, -0.60f, 0f, 0.60f, 0f, 0.072f)
+			val meridian = abs(hypot(x * 1.95f, y) - 0.64f) * 0.55f - 0.072f
+			val clippedMeridian = max(meridian, sdCircle(x, y, 0.66f))
+			min(min(outer, equator), clippedMeridian)
+		}
+		UiIcon.CLOUD -> {
+			// 极简现代单线云廓（代表 Realms 云端服务器）
+			val leftLobe = sdCircle(x + 0.34f, y + 0.12f, 0.28f)
+			val topLobe = sdCircle(x - 0.04f, y - 0.14f, 0.38f)
+			val rightLobe = sdCircle(x - 0.38f, y + 0.14f, 0.25f)
+			val baseBox = sdRoundedBox(x - 0.02f, y + 0.24f, 0.42f, 0.16f, 0.12f)
+			val union = min(min(leftLobe, topLobe), min(rightLobe, baseBox))
+			abs(union) - 0.082f
+		}
+		UiIcon.ACCESSIBILITY -> {
+			// 极简无障碍通用徽标：头部圆点 + 舒展双臂 + 稳固双腿
+			val head = sdCircle(x, y + 0.50f, 0.145f)
+			val arms = sdSegment(x, y, -0.56f, -0.18f, 0.56f, -0.18f, 0.088f)
+			val torso = sdSegment(x, y, 0f, -0.18f, 0f, 0.18f, 0.092f)
+			val legL = sdSegment(x, y, 0f, 0.18f, -0.34f, 0.64f, 0.088f)
+			val legR = sdSegment(x, y, 0f, 0.18f, 0.34f, 0.64f, 0.088f)
+			min(min(head, arms), min(torso, min(legL, legR)))
+		}
+		UiIcon.POWER -> {
+			// 经典电源符号：顶部开口圆环 + 居中顶部竖线
+			val ring = abs(hypot(x, y - 0.04f) - 0.54f) - 0.092f
+			val topGap = sdRoundedBox(x, y + 0.52f, 0.24f, 0.24f, 0.04f)
+			val openRing = max(ring, -topGap)
+			val stem = sdSegment(x, y, 0f, -0.66f, 0f, -0.12f, 0.096f)
+			min(openRing, stem)
 		}
 	}
 

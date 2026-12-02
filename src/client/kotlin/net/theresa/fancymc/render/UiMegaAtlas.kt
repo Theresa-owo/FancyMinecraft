@@ -63,8 +63,8 @@ object UiMegaAtlasLayout {
 
 	val ICON_REGIONS: Map<UiIcon, Region> = EnumMap<UiIcon, Region>(UiIcon::class.java).apply {
 		for ((idx, icon) in UiIcon.entries.withIndex()) {
-			val col = idx % 12
-			val row = idx / 12
+			val col = idx % 14
+			val row = idx / 14
 			put(icon, Region(4 + col * 72, 320 + row * 72, ICON_SIZE, ICON_SIZE))
 		}
 	}

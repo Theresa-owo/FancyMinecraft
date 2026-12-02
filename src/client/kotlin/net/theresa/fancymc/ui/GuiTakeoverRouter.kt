@@ -1,0 +1,92 @@
+package net.theresa.fancymc.ui
+
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.Screen
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * 原版界面接管适配器契约。
+ *
+ * 后续每接管一个新的 Minecraft 原版界面（标题屏幕、暂停菜单、设置、世界选择、多人列表等），
+ * 只需实现此契约并注册到 [GuiTakeoverRouter]，无需新增额外 Mixin。
+ */
+interface ScreenAdapter {
+	/** 适配器唯一标识（用于幂等注册与测试隔离）。 */
+	val id: String
+
+	/** 判断给定原版 Screen 是否满足接管条件（需综合检查具体界面分开关与原版特殊态）。 */
+	fun matches(screen: Screen): Boolean
+
+	/** 根据被拦截的原版 Screen 实例构造对应的 Fancy 界面。 */
+	fun createReplacement(original: Screen): Screen
+}
+
+/**
+ * 全量 Minecraft 原生 GUI 接管统一拦截网关。
+ *
+ * 由唯一的 `GuiSetScreenMixin` 在 `Gui.setScreen(Screen)` 入口调用：
+ * - 当全局开关关闭、处于试玩模式（Demo）或未命中任何已注册适配器时，原样透传零干预；
+ * - 支持在需要强制打开原版界面时通过 [runBypassed] 临时跳过接管。
+ */
+object GuiTakeoverRouter {
+	private val adapters = CopyOnWriteArrayList<ScreenAdapter>()
+
+	@Volatile
+	private var globalEnabledSupplier: () -> Boolean = { false }
+
+	private val bypassDepth = ThreadLocal.withInitial { 0 }
+
+	/** 绑定全局接管总开关提供器（由 `VanillaGuiFeature` 在初始化时注入）。 */
+	fun setGlobalEnabledSupplier(supplier: () -> Boolean) {
+		globalEnabledSupplier = supplier
+	}
+
+	/** 注册一个界面接管适配器（同 ID 幂等替换）。 */
+	@Synchronized
+	fun register(adapter: ScreenAdapter) {
+		adapters.removeAll { it.id == adapter.id }
+		adapters.add(adapter)
+	}
+
+	/** 注销指定 ID 的适配器。 */
+	@Synchronized
+	fun unregister(id: String) {
+		adapters.removeAll { it.id == id }
+	}
+
+	/** 返回已注册适配器只读快照。 */
+	fun registeredAdapters(): List<ScreenAdapter> = adapters.toList()
+
+	/** 在当前线程临时绕过接管路由执行代码块（用于回退打开原版界面）。 */
+	fun <T> runBypassed(block: () -> T): T {
+		val prev = bypassDepth.get()
+		bypassDepth.set(prev + 1)
+		return try {
+			block()
+		} finally {
+			bypassDepth.set(prev)
+		}
+	}
+
+	/**
+	 * 拦截 `Gui.setScreen(Screen)` 入参并决定是否替换为 Fancy 接管界面。
+	 */
+	@JvmStatic
+	fun intercept(screen: Screen?): Screen? {
+		if (screen == null) return null
+		if (bypassDepth.get() > 0) return screen
+		if (!globalEnabledSupplier()) return screen
+		if (screen is FancyScreenBase) return screen
+
+		// 试玩模式（Demo）下保留原版特殊流程，确保零兼容问题
+		val isDemo = runCatching { Minecraft.getInstance().isDemo }.getOrDefault(false)
+		if (isDemo) return screen
+
+		for (adapter in adapters) {
+			if (adapter.matches(screen)) {
+				return adapter.createReplacement(screen)
+			}
+		}
+		return screen
+	}
+}
