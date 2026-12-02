@@ -655,28 +655,32 @@ class UiCoreTest {
 			GuiTakeoverRouter.unregister(dummyAdapter.id)
 		}
 
-		// 4. 标题屏幕布局在常规屏与矮屏、经典 Logo 与极简标头、有无 Realms 下均零重叠且工具图标严格等边正方形
+		// 4. 开放式全景标题屏幕布局在常规屏与矮屏下零重叠、右侧敞开全景、底部 Dock 5 枚等边按钮严格齐平
 		for ((w, h) in listOf(1600 to 900, 1280 to 720, 854 to 480, 640 to 360, 480 to 290)) {
 			for (showLogo in listOf(true, false)) {
 				for (showRealms in listOf(true, false)) {
 					val tl = TitleScreenLayout.compute(w, h, showLogo, showRealms)
 					assertEquals(if (showRealms) 3 else 2, tl.primaryRects.size)
-					assertTrue(tl.panelRect.x >= 0f && tl.panelRect.right <= w + 1f)
-					assertTrue(tl.panelRect.y >= 0f && tl.panelRect.bottom <= h + 1f)
+					assertTrue(tl.scrimWidth <= w * 0.60f + 1f, "左侧羽化层不应遮盖右侧主体全景")
+					assertTrue(tl.primaryRects.first().right < w * 0.56f, "左侧开放式导航应释放右侧全景空间")
 					for (i in 0 until tl.primaryRects.lastIndex) {
 						assertTrue(tl.primaryRects[i].bottom <= tl.primaryRects[i + 1].y + 0.5f)
 					}
 					assertTrue(tl.primaryRects.last().bottom <= tl.dividerY + 0.5f)
 					assertTrue(tl.dividerY <= tl.optionsRect.y + 0.5f)
-					assertTrue(tl.optionsRect.right <= tl.managerRect.x + 0.5f)
-					assertTrue(tl.optionsRect.bottom <= tl.toolbarDividerY + 0.5f)
-					assertTrue(tl.toolbarDividerY <= tl.languageRect.y + 0.5f)
-					assertEquals(tl.languageRect.width, tl.languageRect.height, 0.5f)
-					assertEquals(tl.accessibilityRect.width, tl.accessibilityRect.height, 0.5f)
+					assertTrue(tl.optionsRect.bottom <= tl.managerRect.y + 0.5f)
+					assertTrue(tl.managerRect.bottom <= tl.dockRect.y + 0.5f, "左侧导航不得与底部悬浮 Dock 重叠")
+					assertTrue(tl.dockRect.x >= 0f && tl.dockRect.right <= w + 1f)
+					assertTrue(tl.dockRect.bottom <= h + 1f)
+					for (btn in listOf(tl.languageRect, tl.accessibilityRect, tl.themeRect, tl.dockManagerRect, tl.quitRect)) {
+						assertEquals(btn.width, btn.height, 0.5f, "Dock 图标按钮必须为等边正方形")
+					}
 					assertTrue(tl.languageRect.right <= tl.accessibilityRect.x + 0.5f)
 					assertTrue(tl.accessibilityRect.right <= tl.themeRect.x + 0.5f)
-					assertTrue(tl.themeRect.right <= tl.quitRect.x + 0.5f)
-					assertTrue(tl.quitRect.right <= tl.panelRect.right + 0.5f)
+					assertTrue(tl.themeRect.right <= tl.dockManagerRect.x + 0.5f)
+					assertTrue(tl.dockManagerRect.right <= tl.dockSeparatorX + 0.5f)
+					assertTrue(tl.dockSeparatorX <= tl.quitRect.x + 0.5f)
+					assertTrue(tl.quitRect.right <= tl.dockRect.right + 0.5f)
 				}
 			}
 		}

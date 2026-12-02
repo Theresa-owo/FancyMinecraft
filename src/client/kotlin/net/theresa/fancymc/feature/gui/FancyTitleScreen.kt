@@ -15,14 +15,12 @@ import net.minecraft.client.gui.screens.options.OptionsScreen
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen
 import net.minecraft.network.chat.Component
 import net.theresa.fancymc.animation.AnimatedFloat
-import net.theresa.fancymc.components.FancyBadge
 import net.theresa.fancymc.components.FancyButton
+import net.theresa.fancymc.components.FancyPopoverMenu
 import net.theresa.fancymc.components.ToastManager
 import net.theresa.fancymc.config.FancyConfig
-import net.theresa.fancymc.config.WindowMaterial
 import net.theresa.fancymc.core.Rect
 import net.theresa.fancymc.core.UiContext
-import net.theresa.fancymc.core.UiInput
 import net.theresa.fancymc.core.UiNode
 import net.theresa.fancymc.feature.FeatureHost
 import net.theresa.fancymc.hub.FancyManagerScreen
@@ -35,323 +33,59 @@ import net.theresa.fancymc.theme.ThemeManager
 import net.theresa.fancymc.theme.UiTokens
 import net.theresa.fancymc.ui.FancyScreenBase
 import net.theresa.fancymc.ui.GuiTakeoverRouter
-import kotlin.math.abs
 
 /**
- * 标题屏幕纯数学响应式几何快照（脱离 GPU 依赖，可由单元测试全分辨率验证零重叠）。
- */
-data class TitleScreenLayout(
-	val logoY: Int,
-	val minimalTitleY: Float,
-	val panelRect: Rect,
-	val primaryRects: List<Rect>,
-	val dividerY: Float,
-	val optionsRect: Rect,
-	val managerRect: Rect,
-	val toolbarDividerY: Float,
-	val languageRect: Rect,
-	val accessibilityRect: Rect,
-	val themeRect: Rect,
-	val quitRect: Rect,
-	val fpsBadgeRect: Rect,
-	val versionPillRect: Rect,
-	val copyrightRect: Rect,
-) {
-	companion object {
-		val EMPTY = TitleScreenLayout(
-			logoY = 24,
-			minimalTitleY = 36f,
-			panelRect = Rect.EMPTY,
-			primaryRects = emptyList(),
-			dividerY = 0f,
-			optionsRect = Rect.EMPTY,
-			managerRect = Rect.EMPTY,
-			toolbarDividerY = 0f,
-			languageRect = Rect.EMPTY,
-			accessibilityRect = Rect.EMPTY,
-			themeRect = Rect.EMPTY,
-			quitRect = Rect.EMPTY,
-			fpsBadgeRect = Rect.EMPTY,
-			versionPillRect = Rect.EMPTY,
-			copyrightRect = Rect.EMPTY,
-		)
-
-		fun compute(
-			screenWidth: Int,
-			screenHeight: Int,
-			showVanillaLogo: Boolean,
-			showRealms: Boolean,
-		): TitleScreenLayout {
-			val sw = screenWidth.coerceAtLeast(320).toFloat()
-			val sh = screenHeight.coerceAtLeast(240).toFloat()
-			val compact = sh < 300f
-
-			val pad = UiTokens.WINDOW_CORNER_PAD // 6px 与 windowRadius(12) = controlRadius(6) + pad(6) 绝对同心
-			val gap = 6f
-			val panelW = (sw - 36f).coerceIn(220f, 252f)
-			val primaryH = if (compact) 23f else 26f
-			val secondaryH = if (compact) 21f else 23f
-			val toolH = UiTokens.CONTROL_H // 20px 标准工具行高度
-			val primaryCount = if (showRealms) 3 else 2
-
-			val primaryBlockH = primaryCount * primaryH + (primaryCount - 1) * gap
-			val sepGap = if (compact) 5f else 6f
-			val panelH = pad + primaryBlockH + sepGap + 1f + sepGap + secondaryH + sepGap + 1f + sepGap + toolH + pad
-
-			val logoBlockH = if (showVanillaLogo) {
-				if (compact) 54f else 66f
-			} else {
-				if (compact) 32f else 42f
-			}
-			val logoPanelGap = if (compact) 10f else 18f
-			val totalGroupH = logoBlockH + logoPanelGap + panelH
-			val bottomFooterReserve = 24f
-
-			val groupTop = ((sh - bottomFooterReserve - totalGroupH) * 0.48f)
-				.coerceIn(if (compact) 10f else 18f, (sh - bottomFooterReserve - totalGroupH).coerceAtLeast(10f))
-			val logoY = groupTop.toInt().coerceAtLeast(8)
-			val minimalTitleY = groupTop + 4f
-
-			val panelX = (sw - panelW) * 0.5f
-			val panelY = (groupTop + logoBlockH + logoPanelGap).coerceAtMost((sh - bottomFooterReserve - panelH).coerceAtLeast(8f))
-			val panelRect = UiTokens.snapRectToPixels(panelX, panelY, panelW, panelH)
-
-			val innerX = panelRect.x + pad
-			val innerW = panelRect.width - pad * 2f
-
-			val primaryRects = ArrayList<Rect>(primaryCount)
-			var y = panelRect.y + pad
-			for (i in 0 until primaryCount) {
-				primaryRects += UiTokens.snapRectToPixels(innerX, y, innerW, primaryH)
-				y += primaryH + gap
-			}
-			y -= gap
-
-			val dividerY = y + sepGap
-			val secY = dividerY + 1f + sepGap
-			val halfW = (innerW - gap) * 0.5f
-			val optionsRect = UiTokens.snapRectToPixels(innerX, secY, halfW, secondaryH)
-			val managerRect = UiTokens.snapRectToPixels(innerX + halfW + gap, secY, innerW - halfW - gap, secondaryH)
-
-			val toolbarDividerY = secY + secondaryH + sepGap
-			val toolY = toolbarDividerY + 1f + sepGap
-			val iconBtnSize = toolH // 严格 20×20 物理正方形
-			val languageRect = UiTokens.snapRectToPixels(innerX, toolY, iconBtnSize, iconBtnSize)
-			val accessibilityRect = UiTokens.snapRectToPixels(languageRect.right + gap, toolY, iconBtnSize, iconBtnSize)
-
-			val remainingW = (panelRect.right - pad) - (accessibilityRect.right + gap)
-			val quitW = (remainingW * 0.46f).coerceIn(58f, 84f)
-			val themeW = (remainingW - gap - quitW).coerceAtLeast(54f)
-			val themeRect = UiTokens.snapRectToPixels(accessibilityRect.right + gap, toolY, themeW, toolH)
-			val quitRect = UiTokens.snapRectToPixels(themeRect.right + gap, toolY, (panelRect.right - pad) - (themeRect.right + gap), toolH)
-
-			val fpsW = 74f
-			val fpsBadgeRect = UiTokens.snapRectToPixels(sw - 10f - fpsW, 10f, fpsW, toolH)
-			val versionPillRect = UiTokens.snapRectToPixels(10f, sh - 22f, 168f, 16f)
-			val copyrightRect = Rect(sw - 210f, sh - 18f, 200f, 14f)
-
-			return TitleScreenLayout(
-				logoY = logoY,
-				minimalTitleY = minimalTitleY,
-				panelRect = panelRect,
-				primaryRects = primaryRects,
-				dividerY = dividerY,
-				optionsRect = optionsRect,
-				managerRect = managerRect,
-				toolbarDividerY = toolbarDividerY,
-				languageRect = languageRect,
-				accessibilityRect = accessibilityRect,
-				themeRect = themeRect,
-				quitRect = quitRect,
-				fpsBadgeRect = fpsBadgeRect,
-				versionPillRect = versionPillRect,
-				copyrightRect = copyrightRect,
-			)
-		}
-	}
-}
-
-/**
- * 标题屏幕专用主入口按钮（柔和微染色玻璃强调主项 + 标准凸起次项，彻底去除大色块压迫感）。
- */
-private class TitleMenuActionButton(
-	var text: String,
-	val icon: UiIcon,
-	val primaryAccent: Boolean = false,
-	val accentIconTint: Boolean = false,
-	var onClick: (() -> Unit)? = null,
-) : UiNode() {
-	private val hoverState = AnimatedFloat(0f, UiTokens.HOVER_SPEED)
-	private val pressState = AnimatedFloat(0f, UiTokens.PRESS_SPEED)
-	private var btnPressed = false
-	var alphaMultiplier: Float = 1f
-
-	override fun measureHeight(availableWidth: Float): Float = bounds.height.takeIf { it > 0f } ?: 26f
-
-	override fun onRender(ctx: UiContext) {
-		val r = ctx.renderer
-		val t = ctx.theme
-		val isHover = isInteractiveAt(ctx, ctx.mouseX, ctx.mouseY)
-		hoverState.setTarget(if (isHover) 1f else 0f)
-		pressState.setTarget(if (btnPressed && isHover) 1f else 0f)
-		val hp = hoverState.update(ctx.deltaSeconds, ctx.reducedMotion).coerceIn(0f, 1f)
-		val pp = pressState.update(ctx.deltaSeconds, ctx.reducedMotion).coerceIn(0f, 1f)
-		val dim = (if (enabled) 1f else UiTokens.DISABLED_ALPHA) * alphaMultiplier.coerceIn(0f, 1f)
-
-		val box = UiTokens.snapRectToPixels(bounds.x, bounds.y, bounds.width, bounds.height)
-		val rad = t.controlRadius
-		val scale = 1f - pp * 0.018f
-		val applyScale = abs(scale - 1f) > 0.001f
-
-		r.pushPose()
-		if (applyScale) {
-			r.translate(box.centerX, box.centerY)
-			r.scale(scale, scale)
-			r.translate(-box.centerX, -box.centerY)
-		}
-
-		val softAccent = if (t.lightTheme) t.accent else ColorUtil.mix(t.accent, 0xFFFFFFFF.toInt(), 0.22f)
-
-		if (primaryAccent) {
-			// 主入口：柔和微染色玻璃胶囊 + 细腻同色相描边 + 左沿 2.2px 圆角强调色指示细条（绝不使用刺眼实心大色块）
-			val baseFill = if (t.lightTheme) {
-				ColorUtil.withAlpha(ColorUtil.mix(t.controlSurface, t.accent, 0.09f + hp * 0.05f), 214)
-			} else {
-				ColorUtil.withAlpha(ColorUtil.mix(t.controlSurface, t.accent, 0.16f + hp * 0.07f), 192)
-			}
-			val borderCol = ColorUtil.withAlpha(t.accent, ((if (t.lightTheme) 62 else 88) + hp * 52).toInt().coerceIn(0, 220))
-			UiTokens.drawControlSurface(
-				r = r,
-				x = box.x,
-				y = box.y,
-				w = box.width,
-				h = box.height,
-				radius = rad,
-				fillArgb = ColorUtil.multiplyAlpha(baseFill, dim),
-				borderArgb = ColorUtil.multiplyAlpha(borderCol, dim),
-				thickness = UiTokens.BORDER_LIT_RIM,
-				litBorder = true,
-				elevated = true,
-				theme = t,
-				shadowAlphaMul = dim,
-				snapPixels = !applyScale,
-			)
-			val barH = (box.height * 0.48f).coerceIn(10f, 13f)
-			r.drawRoundedRect(
-				box.x + 3.2f,
-				box.y + (box.height - barH) * 0.5f,
-				2.2f,
-				barH,
-				1.1f,
-				ColorUtil.multiplyAlpha(softAccent, dim * 0.94f),
-			)
-		} else {
-			// 次级入口：标准凸起表面 + 柔和悬停提亮
-			val fill = ColorUtil.mix(t.controlSurface, t.controlSurfaceHover, hp)
-			val border = ColorUtil.lerp(t.borderStrong, ColorUtil.withAlpha(t.accent, if (t.lightTheme) 110 else 130), hp * 0.5f)
-			UiTokens.drawControlSurface(
-				r = r,
-				x = box.x,
-				y = box.y,
-				w = box.width,
-				h = box.height,
-				radius = rad,
-				fillArgb = ColorUtil.multiplyAlpha(fill, dim),
-				borderArgb = ColorUtil.multiplyAlpha(border, dim),
-				thickness = UiTokens.BORDER_LIT_RIM,
-				litBorder = true,
-				elevated = true,
-				theme = t,
-				shadowAlphaMul = dim,
-				snapPixels = !applyScale,
-			)
-		}
-
-		val style = if (primaryAccent) TextStyle.BODY_MEDIUM else TextStyle.BODY
-		val lineH = r.styledLineHeight(style)
-		val iconSize = UiTokens.ICON_MD
-		val textW = r.textWidth(text)
-		val contentW = iconSize + 7f + textW
-		val startX = (box.centerX - contentW * 0.5f).coerceAtLeast(box.x + 12f)
-		val iconCol = when {
-			primaryAccent || accentIconTint -> softAccent
-			else -> ColorUtil.mix(t.textSecondary, t.textPrimary, 0.45f + hp * 0.55f)
-		}
-		val textCol = if (primaryAccent) t.textPrimary else ColorUtil.mix(t.textSecondary, t.textPrimary, 0.85f + hp * 0.15f)
-		r.drawIcon(icon, startX + iconSize * 0.5f, box.centerY, iconSize, ColorUtil.multiplyAlpha(iconCol, dim))
-		r.drawStyledText(
-			ctx.ellipsize(text, (box.right - (startX + iconSize + 7f) - 8f).coerceAtLeast(24f)),
-			startX + iconSize + 7f,
-			box.y + (box.height - lineH) * 0.5f,
-			style,
-			ColorUtil.multiplyAlpha(textCol, dim),
-		)
-
-		r.popPose()
-		if (isHover && tooltip != null) {
-			ctx.overlays.requestTooltip(tooltip!!, ctx.mouseX.toFloat(), ctx.mouseY.toFloat())
-		}
-	}
-
-	override fun mouseClicked(ctx: UiContext, mouseX: Double, mouseY: Double, button: Int): Boolean {
-		if (!UiInput.isLeftButton(button) || !isInteractiveAt(ctx, mouseX, mouseY)) return false
-		btnPressed = true
-		return true
-	}
-
-	override fun mouseReleased(ctx: UiContext, mouseX: Double, mouseY: Double, button: Int): Boolean {
-		if (!btnPressed || !UiInput.isLeftButton(button)) return false
-		btnPressed = false
-		if (isInteractiveAt(ctx, mouseX, mouseY)) {
-			onClick?.invoke()
-		}
-		return true
-	}
-}
-
-/**
- * FancyMinecraft 第 1 期原生界面接管：现代化标题屏幕。
+ * FancyMinecraft 原创开放式全景标题屏幕（彻底脱离 MC 原版居中盒子菜单）。
  *
- * - 窗外 3D 旋转全景保持 100% 锐利清晰，仅中央主控卡与悬浮胶囊呈现局部真高斯毛玻璃 / 云母质感；
- * - 支持原版 `MINECRAFT` 立体 Logo（100% 兼容资源包替换）与「极简矢量文字标头」无缝切换；
- * - 完整还原单人、多人（含权限禁令校验）、Realms、选项、语言、无障碍、致谢版权与退出游戏全部原版能力；
- * - 若在管理界面中关闭了标题屏幕接管，返回时自动零闪烁回退至原版 [TitleScreen]。
+ * 视觉架构：
+ * - 右侧大幅空间完整敞开 3D 旋转世界全景，仅左侧叠加极柔两段式暗角渐变羽化（零大色块、零硬矩形框）；
+ * - 左侧开放式无框排版舞台：左对齐经典 Logo（或极简大字标头）+ 无框导航项（悬停浮现强调光条与微右移）；
+ * - 底部居中轻盈悬浮玻璃 Dock（全屏唯一小巧毛玻璃微浮岛，点击主题图标在其正上方展开 [FancyPopoverMenu]）；
+ * - 四角极简无框纯文字水印（右上绿点 FPS、左下版本/模组数、右下可点击致谢版权）。
  */
-class FancyTitleScreen : FancyScreenBase(
-	title = Component.translatable("narrator.screen.title"),
-	parentScreen = null,
-) {
+class FancyTitleScreen : FancyScreenBase(Component.translatable("narrator.screen.title")) {
 	private val logoRenderer = LogoRenderer(false)
 	private var splash: SplashRenderer? = null
 	private var layout: TitleScreenLayout = TitleScreenLayout.EMPTY
-	private var copyrightHovered: Boolean = false
-	private val copyrightHoverAnim = AnimatedFloat(0f, UiTokens.HOVER_SPEED)
 
-	private lateinit var singleplayerBtn: TitleMenuActionButton
-	private lateinit var multiplayerBtn: TitleMenuActionButton
-	private var realmsBtn: TitleMenuActionButton? = null
-	private lateinit var optionsBtn: TitleMenuActionButton
-	private lateinit var managerBtn: TitleMenuActionButton
+	private lateinit var singleplayerLink: TitleNavLink
+	private lateinit var multiplayerLink: TitleNavLink
+	private var realmsLink: TitleNavLink? = null
+	private lateinit var optionsLink: TitleNavLink
+	private lateinit var managerLink: TitleNavLink
 
 	private lateinit var languageBtn: FancyButton
 	private lateinit var accessibilityBtn: FancyButton
 	private lateinit var themeBtn: FancyButton
+	private lateinit var dockManagerBtn: FancyButton
 	private lateinit var quitBtn: FancyButton
-	private lateinit var fpsBadge: FancyBadge
 
-	private val themeSheetHost = object : FeatureHost {
+	private var copyrightHovered = false
+	private val copyrightHoverAnim = AnimatedFloat(0f, UiTokens.HOVER_SPEED)
+	private var copyrightRect: Rect = Rect.EMPTY
+
+	private val popoverHost = object : FeatureHost {
 		override fun interactionContext(): UiContext = createInteractionContext()
+
 		override fun notify(title: String, message: String, type: ToastManager.ToastType) {
 			toasts.push(title, message, type)
 		}
+
 		override fun requestRebuild() {
 			refreshLocalizedTexts()
 		}
+
 		override fun saveConfig() {
 			FancyConfig.syncFromRuntimeAndSave()
 		}
-		override fun navigateToFeature(featureId: String) {}
-		override fun navigateToPersonalization() {}
+
+		override fun navigateToFeature(featureId: String) {
+			minecraft.gui.setScreen(FancyManagerScreen(this@FancyTitleScreen))
+		}
+
+		override fun navigateToPersonalization() {
+			minecraft.gui.setScreen(FancyManagerScreen(this@FancyTitleScreen))
+		}
 	}
 
 	override fun shouldCloseOnEsc(): Boolean = false
@@ -359,14 +93,10 @@ class FancyTitleScreen : FancyScreenBase(
 	override fun useExitAnimation(): Boolean = false
 
 	override fun onInitContent() {
-		// 若用户在管理页关闭了标题屏幕接管，返回标题屏幕时自动无缝恢复原版 TitleScreen
+		// 热开关：若在管理页中关闭了标题屏幕接管，返回时自动优雅切回原版 TitleScreen
 		if (!VanillaGuiFeature.shouldReplaceTitleScreen()) {
-			minecraft.execute {
-				if (!VanillaGuiFeature.shouldReplaceTitleScreen()) {
-					GuiTakeoverRouter.runBypassed {
-						minecraft.gui.setScreen(TitleScreen(false))
-					}
-				}
+			GuiTakeoverRouter.runBypassed {
+				minecraft.gui.setScreen(TitleScreen(false))
 			}
 			return
 		}
@@ -377,16 +107,17 @@ class FancyTitleScreen : FancyScreenBase(
 
 		val mpAllowed = runCatching { minecraft.allowsMultiplayer() }.getOrDefault(true)
 		val realmsAllowed = runCatching { minecraft.allowsRealms() }.getOrDefault(true)
+		val showRealms = VanillaGuiConfig.titleShowRealms && !minecraft.isDemo
 
-		singleplayerBtn = TitleMenuActionButton(
+		singleplayerLink = TitleNavLink(
 			text = I18n.tr("fancyminecraft.title_screen.singleplayer"),
 			icon = UiIcon.PLAY,
-			primaryAccent = true,
+			isPrimary = true,
 		) {
 			minecraft.gui.setScreen(SelectWorldScreen(this))
 		}
 
-		multiplayerBtn = TitleMenuActionButton(
+		multiplayerLink = TitleNavLink(
 			text = I18n.tr("fancyminecraft.title_screen.multiplayer"),
 			icon = UiIcon.GLOBE,
 		) {
@@ -398,8 +129,8 @@ class FancyTitleScreen : FancyScreenBase(
 			}
 		}
 
-		realmsBtn = if (VanillaGuiConfig.titleShowRealms) {
-			TitleMenuActionButton(
+		realmsLink = if (showRealms) {
+			TitleNavLink(
 				text = I18n.tr("fancyminecraft.title_screen.realms"),
 				icon = UiIcon.CLOUD,
 			) {
@@ -414,17 +145,17 @@ class FancyTitleScreen : FancyScreenBase(
 			null
 		}
 
-		optionsBtn = TitleMenuActionButton(
+		optionsLink = TitleNavLink(
 			text = I18n.tr("fancyminecraft.title_screen.options"),
 			icon = UiIcon.SETTINGS,
 		) {
 			minecraft.gui.setScreen(OptionsScreen(this, minecraft.options))
 		}
 
-		managerBtn = TitleMenuActionButton(
+		managerLink = TitleNavLink(
 			text = I18n.tr("fancyminecraft.app.title"),
 			icon = UiIcon.SPARKLE,
-			accentIconTint = true,
+			accentIcon = true,
 		) {
 			minecraft.gui.setScreen(FancyManagerScreen(this))
 		}
@@ -450,91 +181,106 @@ class FancyTitleScreen : FancyScreenBase(
 		}
 
 		themeBtn = FancyButton(
-			text = ThemeManager.target.localizedName(),
+			text = "",
 			variant = FancyButton.Variant.PLAIN,
 			leadingIcon = UiIcon.APPEARANCE,
 		) {
 			PersonalizationRegistry.showThemePopover(
-				host = themeSheetHost,
+				host = popoverHost,
 				anchor = themeBtn.bounds,
-				placement = net.theresa.fancymc.components.FancyPopoverMenu.Placement.ABOVE_CENTER,
+				placement = FancyPopoverMenu.Placement.ABOVE_CENTER,
+				owner = "title_dock_theme",
 			)
 		}.apply {
 			tooltip = I18n.tr("fancyminecraft.app.tooltip_theme")
 		}
 
+		dockManagerBtn = FancyButton(
+			text = "",
+			variant = FancyButton.Variant.PLAIN,
+			leadingIcon = UiIcon.SPARKLE,
+		) {
+			minecraft.gui.setScreen(FancyManagerScreen(this))
+		}.apply {
+			tooltip = I18n.tr("key.fancyminecraft.open_manager")
+		}
+
 		quitBtn = FancyButton(
-			text = I18n.tr("fancyminecraft.title_screen.quit"),
+			text = "",
 			variant = FancyButton.Variant.PLAIN,
 			leadingIcon = UiIcon.POWER,
 			hoverDanger = true,
 		) {
 			minecraft.stop()
+		}.apply {
+			tooltip = I18n.tr("fancyminecraft.title_screen.quit")
 		}
-
-		fpsBadge = FancyBadge(
-			text = I18n.tr("fancyminecraft.app.fps_badge", minecraft.fps),
-			customColor = ThemeManager.current.success,
-			filled = false,
-			toolbarStyle = true,
-			showStatusDot = true,
-		)
 
 		onLayoutContent()
 	}
 
 	private fun refreshLocalizedTexts() {
-		if (!this::singleplayerBtn.isInitialized) return
-		singleplayerBtn.text = I18n.tr("fancyminecraft.title_screen.singleplayer")
-		multiplayerBtn.text = I18n.tr("fancyminecraft.title_screen.multiplayer")
-		realmsBtn?.text = I18n.tr("fancyminecraft.title_screen.realms")
-		optionsBtn.text = I18n.tr("fancyminecraft.title_screen.options")
-		managerBtn.text = I18n.tr("fancyminecraft.app.title")
+		if (!this::singleplayerLink.isInitialized) return
+		singleplayerLink.text = I18n.tr("fancyminecraft.title_screen.singleplayer")
+		multiplayerLink.text = I18n.tr("fancyminecraft.title_screen.multiplayer")
+		realmsLink?.text = I18n.tr("fancyminecraft.title_screen.realms")
+		optionsLink.text = I18n.tr("fancyminecraft.title_screen.options")
+		managerLink.text = I18n.tr("fancyminecraft.app.title")
 		languageBtn.tooltip = I18n.tr("fancyminecraft.title_screen.tooltip_language")
 		accessibilityBtn.tooltip = I18n.tr("fancyminecraft.title_screen.tooltip_accessibility")
-		themeBtn.text = ThemeManager.target.localizedName()
 		themeBtn.tooltip = I18n.tr("fancyminecraft.app.tooltip_theme")
-		quitBtn.text = I18n.tr("fancyminecraft.title_screen.quit")
+		dockManagerBtn.tooltip = I18n.tr("key.fancyminecraft.open_manager")
+		quitBtn.tooltip = I18n.tr("fancyminecraft.title_screen.quit")
 		onLayoutContent()
 	}
 
-	private fun allInteractiveControls(): List<UiNode> = buildList {
-		if (!this@FancyTitleScreen::singleplayerBtn.isInitialized) return@buildList
-		add(singleplayerBtn)
-		add(multiplayerBtn)
-		realmsBtn?.let { add(it) }
-		add(optionsBtn)
-		add(managerBtn)
+	private fun navLinks(): List<TitleNavLink> = buildList {
+		if (!this@FancyTitleScreen::singleplayerLink.isInitialized) return@buildList
+		add(singleplayerLink)
+		add(multiplayerLink)
+		realmsLink?.let { add(it) }
+		add(optionsLink)
+		add(managerLink)
+	}
+
+	private fun dockButtons(): List<FancyButton> = buildList {
+		if (!this@FancyTitleScreen::languageBtn.isInitialized) return@buildList
 		add(languageBtn)
 		add(accessibilityBtn)
 		add(themeBtn)
+		add(dockManagerBtn)
 		add(quitBtn)
 	}
 
+	private fun allInteractiveControls(): List<UiNode> = buildList {
+		addAll(navLinks())
+		addAll(dockButtons())
+	}
+
 	override fun onLayoutContent() {
-		if (!this::singleplayerBtn.isInitialized) return
+		if (!this::singleplayerLink.isInitialized) return
 		layout = TitleScreenLayout.compute(
 			screenWidth = width,
 			screenHeight = height,
 			showVanillaLogo = VanillaGuiConfig.titleShowVanillaLogo,
-			showRealms = realmsBtn != null,
+			showRealms = realmsLink != null,
 		)
 
-		singleplayerBtn.layout(layout.primaryRects[0])
-		multiplayerBtn.layout(layout.primaryRects[1])
-		realmsBtn?.let { btn ->
-			if (layout.primaryRects.size > 2) btn.layout(layout.primaryRects[2])
+		singleplayerLink.layout(layout.primaryRects[0])
+		multiplayerLink.layout(layout.primaryRects[1])
+		realmsLink?.let { link ->
+			if (layout.primaryRects.size > 2) link.layout(layout.primaryRects[2])
 		}
-		optionsBtn.layout(layout.optionsRect)
-		managerBtn.layout(layout.managerRect)
+		optionsLink.layout(layout.optionsRect)
+		managerLink.layout(layout.managerRect)
+
 		languageBtn.layout(layout.languageRect)
 		accessibilityBtn.layout(layout.accessibilityRect)
 		themeBtn.layout(layout.themeRect)
+		dockManagerBtn.layout(layout.dockManagerRect)
 		quitBtn.layout(layout.quitRect)
 
-		val fpsW = fpsBadge.measureNaturalWidth().coerceIn(66f, 96f)
-		fpsBadge.layout(UiTokens.snapRectToPixels(width - 10f - fpsW, 10f, fpsW, UiTokens.CONTROL_H))
-		toasts.anchorBounds = Rect(0f, 36f, width.toFloat(), (height - 46f).coerceAtLeast(60f))
+		toasts.anchorBounds = Rect(0f, 30f, width.toFloat(), (height - 48f).coerceAtLeast(60f))
 	}
 
 	override fun onRenderContent(
@@ -545,175 +291,149 @@ class FancyTitleScreen : FancyScreenBase(
 		modalDepth: Float,
 		partialTick: Float,
 	) {
-		if (!this::singleplayerBtn.isInitialized) return
+		if (!this::singleplayerLink.isInitialized) return
 		val r = ctx.renderer
 		val t = ctx.theme
+		val sw = width.toFloat()
+		val sh = height.toFloat()
 
-		// 动态同步 FPS 与主题按钮文本
-		val fps = minecraft.fps
-		val desiredFps = I18n.tr("fancyminecraft.app.fps_badge", fps)
-		if (fpsBadge.text.length != desiredFps.length) {
-			fpsBadge.text = desiredFps
-			val fpsW = fpsBadge.measureNaturalWidth().coerceIn(66f, 96f)
-			fpsBadge.layout(UiTokens.snapRectToPixels(width - 10f - fpsW, 10f, fpsW, UiTokens.CONTROL_H))
-		} else {
-			fpsBadge.text = desiredFps
-		}
-		fpsBadge.customColor = if (fps >= 120) t.success else t.accent
-		themeBtn.text = ThemeManager.target.localizedName()
+		// 1. 左缘两段超柔电影暗角渐变羽化（无矩形边界、无大色块，同时保障任意晴天全景下文字清澈）
+		val edgeAlpha = (if (t.lightTheme) 112f else 142f) * alphaMul
+		val midAlpha = (if (t.lightTheme) 48f else 66f) * alphaMul
+		val scrimBase = 0x00070B14
+		val cLeft = scrimBase or (edgeAlpha.toInt().coerceIn(0, 255) shl 24)
+		val cMid = scrimBase or (midAlpha.toInt().coerceIn(0, 255) shl 24)
+		val cZero = scrimBase
+		val midX = layout.scrimWidth * 0.46f
+		r.drawGradientRect(0f, 0f, midX, sh, cLeft, cMid, cMid, cLeft)
+		r.drawGradientRect(midX, 0f, layout.scrimWidth - midX, sh, cMid, cZero, cZero, cMid)
 
-		// 1. 顶部品牌视觉区（原版高清 Logo + 标语，或极简矢量文字标头）
+		// 极柔底部地平线微晕，衬托无框底角纯文字与悬浮 Dock 的空间层次
+		val bottomH = 54f
+		val cBottom = scrimBase or ((56f * alphaMul).toInt().coerceIn(0, 255) shl 24)
+		r.drawGradientRect(0f, sh - bottomH, sw, bottomH, cZero, cZero, cBottom, cBottom)
+
+		// 2. 左侧品牌区（左对齐缩放版原版高清立体 Logo + 紧贴右下角的标语，或极简矢量标题）
+		val enterSlideX = (1f - alphaMul) * -10f
 		if (VanillaGuiConfig.titleShowVanillaLogo) {
-			logoRenderer.extractRenderState(gui, width, alphaMul, layout.logoY)
+			gui.pose().pushMatrix()
+			gui.pose().translate(layout.logoLeftX + enterSlideX, layout.logoTopY)
+			gui.pose().scale(layout.logoScale, layout.logoScale)
+			logoRenderer.extractRenderState(gui, 256, alphaMul, 0)
 			if (VanillaGuiConfig.titleShowSplash) {
-				splash?.extractRenderState(gui, width, minecraft.font, alphaMul)
+				gui.pose().translate(0f, -30f)
+				splash?.extractRenderState(gui, 256, minecraft.font, alphaMul)
 			}
+			gui.pose().popMatrix()
 		} else {
-			val centerX = width * 0.5f
 			val titleText = I18n.tr("fancyminecraft.title_screen.brand_title")
 			val subText = I18n.tr("fancyminecraft.title_screen.brand_subtitle")
-			// 轻盈阅读投影确保任意明暗全景下矢量文字清晰醒目
-			r.drawCenteredStyledText(titleText, centerX, layout.minimalTitleY + 0.8f, TextStyle.LARGE_TITLE, ColorUtil.withAlpha(0xFF020617.toInt(), (110 * alphaMul).toInt()))
-			r.drawCenteredStyledText(titleText, centerX, layout.minimalTitleY, TextStyle.LARGE_TITLE, ColorUtil.multiplyAlpha(0xFFF8FAFC.toInt(), alphaMul))
-			val subY = layout.minimalTitleY + r.styledLineHeight(TextStyle.LARGE_TITLE) + 4f
-			r.drawCenteredStyledText(subText, centerX, subY + 0.6f, TextStyle.CAPTION, ColorUtil.withAlpha(0xFF020617.toInt(), (95 * alphaMul).toInt()))
-			r.drawCenteredStyledText(subText, centerX, subY, TextStyle.CAPTION, ColorUtil.multiplyAlpha(0xFFE2E8F0.toInt(), alphaMul * 0.92f))
+			val tx = layout.minimalTitleX + enterSlideX
+			val ty = layout.minimalTitleY
+			r.drawStyledText(titleText, tx, ty + 0.9f, TextStyle.LARGE_TITLE, ColorUtil.withAlpha(0xFF020617.toInt(), (125 * alphaMul).toInt()))
+			r.drawStyledText(titleText, tx, ty, TextStyle.LARGE_TITLE, ColorUtil.multiplyAlpha(0xFFFFFFFF.toInt(), alphaMul))
+			val subY = ty + r.styledLineHeight(TextStyle.LARGE_TITLE) + 4f
+			val softAccent = ColorUtil.mix(t.accent, 0xFFFFFFFF.toInt(), 0.24f)
+			r.drawCircle(tx + 2.5f, subY + r.styledLineHeight(TextStyle.CAPTION) * 0.5f, 2.2f, ColorUtil.multiplyAlpha(softAccent, alphaMul))
+			r.drawStyledText(subText, tx + 8f, subY + 0.6f, TextStyle.CAPTION, ColorUtil.withAlpha(0xFF020617.toInt(), (105 * alphaMul).toInt()))
+			r.drawStyledText(subText, tx + 8f, subY, TextStyle.CAPTION, ColorUtil.multiplyAlpha(0xFFE2E8F0.toInt(), alphaMul * 0.92f))
 		}
 
-		// 2. 中央悬浮毛玻璃主控面板（模态弹出时轻微退后景深缩放）
-		val panel = layout.panelRect
-		val scale = (0.95f + 0.05f * openProgress) * (1f - modalDepth * 0.018f)
-		val applyScale = abs(scale - 1f) > 0.001f
-
+		// 3. 左侧开放式无框排版导航（无背景盒子，零大色块）
 		r.pushPose()
-		if (applyScale) {
-			r.translate(panel.centerX, panel.centerY)
-			r.scale(scale, scale)
-			r.translate(-panel.centerX, -panel.centerY)
+		if (kotlin.math.abs(enterSlideX) > 0.05f) {
+			r.translate(enterSlideX, 0f)
 		}
-
-		val wRad = t.windowRadius
-		val isFrosted = FancyConfig.windowMaterial != WindowMaterial.SOLID && FancyConfig.blurEnabled && FancyConfig.blurStrength > 0
-		val matMode = if (FancyConfig.windowMaterial == WindowMaterial.MICA) 1 else 0
-
-		r.drawElevationShadow(
-			panel.x,
-			panel.y,
-			panel.width,
-			panel.height,
-			wRad,
-			UiTokens.ELEVATION_WINDOW,
-			ColorUtil.multiplyAlpha(t.shadow, alphaMul),
-		)
-		if (isFrosted) {
-			r.drawFrostedRect(panel.x, panel.y, panel.width, panel.height, wRad, t.windowBg, alphaMul, matMode)
-		} else {
-			r.drawSquircleRect(panel.x, panel.y, panel.width, panel.height, wRad, ColorUtil.multiplyAlpha(t.windowBg, alphaMul))
+		for (link in navLinks()) {
+			link.alphaMultiplier = alphaMul
+			link.render(ctx)
 		}
-
-		val pad = UiTokens.WINDOW_CORNER_PAD
-		r.drawHairline(panel.x + pad + 4f, layout.dividerY, panel.width - (pad + 4f) * 2f, 1f, ColorUtil.multiplyAlpha(t.separator, alphaMul * 0.8f))
-		r.drawHairline(panel.x + pad + 4f, layout.toolbarDividerY, panel.width - (pad + 4f) * 2f, 1f, ColorUtil.multiplyAlpha(t.separator, alphaMul * 0.8f))
-
-		for (ctrl in allInteractiveControls()) {
-			when (ctrl) {
-				is TitleMenuActionButton -> ctrl.alphaMultiplier = alphaMul
-				is FancyButton -> ctrl.alphaMultiplier = alphaMul
-			}
-			ctrl.render(ctx)
-		}
-
-		r.drawSquircleBorder(
-			panel.x,
-			panel.y,
-			panel.width,
-			panel.height,
-			wRad,
-			UiTokens.BORDER_HAIRLINE,
-			ColorUtil.multiplyAlpha(t.borderStrong, alphaMul * 0.72f),
+		r.drawHairline(
+			layout.navLeftX + 12f,
+			layout.dividerY,
+			layout.dividerWidth,
+			1f,
+			ColorUtil.withAlpha(0xFFFFFFFF.toInt(), (52 * alphaMul).toInt()),
 		)
 		r.popPose()
 
-		// 3. 右上角精巧 FPS 毛玻璃胶囊（垫一层通透悬浮微玻璃，确保在亮蓝天/白云全景上依然高对比清晰）
+		// 4. 底部居中轻盈悬浮玻璃 Dock（全屏唯一小巧毛玻璃微浮岛）
+		val dock = layout.dockRect
+		val dockSlideY = (1f - alphaMul) * 8f
+		val dockRad = t.controlRadius + TitleScreenLayout.DOCK_PAD // 6 + 4 = 10px 与内部按钮严格数学同心
+		r.pushPose()
+		if (kotlin.math.abs(dockSlideY) > 0.05f) {
+			r.translate(0f, dockSlideY)
+		}
+		UiTokens.drawFrostedPanel(
+			r = r,
+			x = dock.x,
+			y = dock.y,
+			w = dock.width,
+			h = dock.height,
+			radius = dockRad,
+			theme = t,
+			alphaMul = alphaMul * 0.94f,
+			density = 0.88f,
+			elevation = UiTokens.ELEVATION_FLOATING,
+			shadowAlphaMul = 0.65f,
+			borderAlphaMul = 0.78f,
+			snapPixels = kotlin.math.abs(dockSlideY) <= 0.05f,
+		)
+		r.drawHairline(
+			layout.dockSeparatorX,
+			dock.y + 6f,
+			1f,
+			dock.height - 12f,
+			ColorUtil.multiplyAlpha(t.separator, alphaMul * 0.72f),
+		)
+		for (btn in dockButtons()) {
+			btn.alphaMultiplier = alphaMul
+			btn.render(ctx)
+		}
+		r.popPose()
+
+		// 5. 右上角极简纯文字无框 FPS 微读数
 		if (VanillaGuiConfig.titleShowFpsBadge) {
-			val fb = fpsBadge.bounds
-			UiTokens.drawFrostedPanel(
-				r = r,
-				x = fb.x,
-				y = fb.y,
-				w = fb.width,
-				h = fb.height,
-				radius = t.controlRadius,
-				theme = t,
-				alphaMul = alphaMul * 0.92f,
-				density = 0.82f,
-				elevation = 3f,
-				shadowAlphaMul = 0.40f,
-				borderAlphaMul = 0.60f,
-			)
-			fpsBadge.alphaMultiplier = alphaMul
-			fpsBadge.render(ctx)
+			val fps = minecraft.fps
+			val fpsText = I18n.tr("fancyminecraft.app.fps_badge", fps)
+			val capH = r.styledLineHeight(TextStyle.CAPTION)
+			val textW = r.styledTextWidth(fpsText, TextStyle.CAPTION)
+			val fx = sw - 14f - textW
+			val fy = 12f
+			val dotCol = if (fps >= 120) t.success else ColorUtil.mix(t.accent, 0xFFFFFFFF.toInt(), 0.22f)
+			r.drawCircle(fx - 7f, fy + capH * 0.5f, 2.3f, ColorUtil.multiplyAlpha(dotCol, alphaMul))
+			r.drawStyledText(fpsText, fx, fy + 0.65f, TextStyle.CAPTION, ColorUtil.withAlpha(0xFF020617.toInt(), (115 * alphaMul).toInt()))
+			r.drawStyledText(fpsText, fx, fy, TextStyle.CAPTION, ColorUtil.multiplyAlpha(0xFFF1F5F9.toInt(), alphaMul * 0.94f))
 		}
 
-		// 4. 左下角轻透版本/模组数信息胶囊（毛玻璃微托底，不抢主视觉）
+		// 6. 左下角极简无框纯文字版本水印
+		val capH = r.styledLineHeight(TextStyle.CAPTION)
+		val footerY = sh - 12f - capH
 		val mcVer = runCatching { SharedConstants.getCurrentVersion().name() }.getOrDefault("26.3")
 		val modCount = runCatching { FabricLoader.getInstance().allMods.size }.getOrDefault(1)
 		val versionText = I18n.tr("fancyminecraft.title_screen.version_info", mcVer, modCount)
-		val verTextW = r.textWidth(versionText) * (TextStyle.CAPTION.ptScale / TextStyle.BODY.ptScale)
-		val verW = (verTextW + 14f).coerceIn(76f, width * 0.45f)
-		val verH = 16f
-		val verRect = UiTokens.snapRectToPixels(10f, height - 10f - verH, verW, verH)
-		UiTokens.drawFrostedPanel(
-			r = r,
-			x = verRect.x,
-			y = verRect.y,
-			w = verRect.width,
-			h = verRect.height,
-			radius = t.controlRadius,
-			theme = t,
-			alphaMul = alphaMul * 0.88f,
-			density = 0.78f,
-			elevation = 3f,
-			shadowAlphaMul = 0.35f,
-			borderAlphaMul = 0.55f,
-		)
-		r.drawStyledText(
-			ctx.ellipsize(versionText, (verRect.width - 12f) * (TextStyle.BODY.ptScale / TextStyle.CAPTION.ptScale)),
-			verRect.x + 7f,
-			verRect.y + (verRect.height - r.styledLineHeight(TextStyle.CAPTION)) * 0.5f,
-			TextStyle.CAPTION,
-			ColorUtil.multiplyAlpha(t.textSecondary, alphaMul),
-		)
+		val verMaxW = (dock.x - 24f).coerceAtLeast(60f)
+		val shownVer = ctx.ellipsize(versionText, verMaxW * (TextStyle.BODY.ptScale / TextStyle.CAPTION.ptScale))
+		r.drawStyledText(shownVer, 14f, footerY + 0.65f, TextStyle.CAPTION, ColorUtil.withAlpha(0xFF020617.toInt(), (115 * alphaMul).toInt()))
+		r.drawStyledText(shownVer, 14f, footerY, TextStyle.CAPTION, ColorUtil.multiplyAlpha(0xFFE2E8F0.toInt(), alphaMul * 0.86f))
 
-		// 5. 右下角可点击版权归属信息（悬停柔和提亮，点击打开 CreditsAndAttributionScreen）
+		// 7. 右下角可点击无框纯文字版权信息（悬停平滑提亮 + 极细下划线）
 		val copyText = I18n.tr("fancyminecraft.title_screen.copyright")
-		val copyW = (r.textWidth(copyText) * (TextStyle.CAPTION.ptScale / TextStyle.BODY.ptScale) + 12f).coerceIn(96f, width * 0.46f)
-		val copyRect = Rect(width - 10f - copyW, height - 10f - verH, copyW, verH)
-		copyrightHovered = ctx.pointerAllowed && copyRect.contains(ctx.mouseX, ctx.mouseY)
+		val copyMaxW = (sw - dock.right - 24f).coerceAtLeast(72f)
+		val shownCopy = ctx.ellipsize(copyText, copyMaxW * (TextStyle.BODY.ptScale / TextStyle.CAPTION.ptScale))
+		val copyW = r.styledTextWidth(shownCopy, TextStyle.CAPTION)
+		val copyX = sw - 14f - copyW
+		copyrightRect = Rect(copyX - 4f, footerY - 3f, copyW + 8f, capH + 6f)
+		copyrightHovered = ctx.pointerAllowed && copyrightRect.contains(ctx.mouseX, ctx.mouseY)
 		copyrightHoverAnim.setTarget(if (copyrightHovered) 1f else 0f)
 		val chp = copyrightHoverAnim.update(ctx.deltaSeconds, ctx.reducedMotion).coerceIn(0f, 1f)
-		if (chp > 0.02f) {
-			UiTokens.drawFrostedPanel(
-				r = r,
-				x = copyRect.x,
-				y = copyRect.y,
-				w = copyRect.width,
-				h = copyRect.height,
-				radius = t.controlRadius,
-				theme = t,
-				alphaMul = alphaMul * chp * 0.85f,
-				density = 0.78f,
-				elevation = 2f,
-				shadowAlphaMul = 0.25f,
-				borderAlphaMul = 0.45f,
-			)
+		r.drawStyledText(shownCopy, copyX, footerY + 0.65f, TextStyle.CAPTION, ColorUtil.withAlpha(0xFF020617.toInt(), (115 * alphaMul).toInt()))
+		val copyCol = ColorUtil.lerp(0xFFE2E8F0.toInt(), 0xFFFFFFFF.toInt(), chp)
+		r.drawStyledText(shownCopy, copyX, footerY, TextStyle.CAPTION, ColorUtil.multiplyAlpha(copyCol, alphaMul * (0.84f + 0.16f * chp)))
+		if (chp > 0.04f) {
+			r.drawHairline(copyX, footerY + capH + 1f, copyW, 1f, ColorUtil.withAlpha(0xFFFFFFFF.toInt(), (150 * alphaMul * chp).toInt()))
 		}
-		val copyY = copyRect.y + (copyRect.height - r.styledLineHeight(TextStyle.CAPTION)) * 0.5f
-		if (chp < 0.5f) {
-			r.drawStyledText(copyText, copyRect.x + 6f, copyY + 0.6f, TextStyle.CAPTION, ColorUtil.withAlpha(0xFF020617.toInt(), (95 * alphaMul * (1f - chp)).toInt()))
-		}
-		val copyCol = ColorUtil.lerp(0xFFE2E8F0.toInt(), t.textPrimary, chp)
-		r.drawStyledText(copyText, copyRect.x + 6f, copyY, TextStyle.CAPTION, ColorUtil.multiplyAlpha(copyCol, alphaMul))
 	}
 
 	override fun onContentMouseClicked(ctx: UiContext, mouseX: Double, mouseY: Double, button: Int): Boolean {
