@@ -130,34 +130,51 @@ class FancyActionSheet(
 					if (hoverAlpha > 0.03f && actions.isNotEmpty()) {
 						val isDest = hoveredIdx >= 0 && actions[hoveredIdx].destructive
 						val hlCol = if (isDest) t.danger else t.accent
-						// 外框 9f - POPOVER_PAD(3f) = controlRadius(6f) 精确数学同心
+						val hlX = main.x + pad
+						val hlY = main.y + hh + pad + smoothIdx * rowH
+						val hlW = main.width - pad * 2f
+						// 柔和微染色玻璃胶囊（去除高饱和实心大色块）+ 极细柔色同心描边
+						val softFill = ColorUtil.withAlpha(hlCol, if (t.lightTheme) 26 else 44)
+						val softBorder = ColorUtil.withAlpha(hlCol, if (t.lightTheme) 56 else 78)
 						r.drawSquircleRect(
-							main.x + pad,
-							main.y + hh + pad + smoothIdx * rowH,
-							main.width - pad * 2f,
+							hlX,
+							hlY,
+							hlW,
 							rowH,
 							t.controlRadius,
-							ColorUtil.multiplyAlpha(hlCol, alpha * hoverAlpha),
+							ColorUtil.multiplyAlpha(softFill, alpha * hoverAlpha),
+						)
+						r.drawSquircleBorder(
+							hlX,
+							hlY,
+							hlW,
+							rowH,
+							t.controlRadius,
+							UiTokens.BORDER_HAIRLINE,
+							ColorUtil.multiplyAlpha(softBorder, alpha * hoverAlpha),
 						)
 					}
 
-					val itemLineH = r.styledLineHeight(TextStyle.BODY)
 					for ((i, act) in actions.withIndex()) {
 						val rRect = Rect(main.x + pad, main.y + hh + pad + i * rowH, main.width - pad * 2f, rowH)
 						val hover = i == hoveredIdx
+						val style = if (hover) TextStyle.BODY_MEDIUM else TextStyle.BODY
+						val rowLineH = r.styledLineHeight(style)
 						val fg = when {
-							hover -> ColorUtil.bestForeground(if (act.destructive) t.danger else t.accent)
 							act.destructive -> t.danger
-							else -> t.textPrimary
+							hover -> t.textPrimary
+							else -> ColorUtil.mix(t.textSecondary, t.textPrimary, 0.85f)
 						}
 						r.drawCenteredStyledText(
 							act.title,
 							rRect.centerX,
-							rRect.y + (rowH - itemLineH) * 0.5f,
-							TextStyle.BODY,
+							rRect.y + (rowH - rowLineH) * 0.5f,
+							style,
 							ColorUtil.multiplyAlpha(fg, alpha),
 						)
 					}
+
+					val itemLineH = r.styledLineHeight(TextStyle.BODY)
 
 					cancelHoverAnim.setTarget(if (cancel.contains(ctx.mouseX, ctx.mouseY)) 1f else 0f)
 					val ch = cancelHoverAnim.update(ctx.deltaSeconds, ctx.reducedMotion).coerceIn(0f, 1f)

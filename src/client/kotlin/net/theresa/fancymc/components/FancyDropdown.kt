@@ -203,33 +203,47 @@ class FancyDropdown(
 
 					r.pushScissor(viewportRect)
 					if (hoverAlpha > 0.03f) {
-						// 外菜单 cardRadius(9f) - POPOVER_PAD(3f) = controlRadius(6f) 精确数学同心
+						// 柔和微染色玻璃悬停胶囊（外菜单 cardRadius(9f) - POPOVER_PAD(3f) = controlRadius(6f) 精确数学同心）
+						val hlY = viewportRect.y + smoothIdx * rowH - scrollOffset
+						val softFill = ColorUtil.withAlpha(t.accent, if (t.lightTheme) 26 else 44)
+						val softBorder = ColorUtil.withAlpha(t.accent, if (t.lightTheme) 56 else 78)
 						r.drawSquircleRect(
 							viewportRect.x,
-							viewportRect.y + smoothIdx * rowH - scrollOffset,
+							hlY,
 							itemW,
 							rowH,
 							t.controlRadius,
-							ColorUtil.multiplyAlpha(t.accent, alpha * hoverAlpha),
+							ColorUtil.multiplyAlpha(softFill, alpha * hoverAlpha),
+						)
+						r.drawSquircleBorder(
+							viewportRect.x,
+							hlY,
+							itemW,
+							rowH,
+							t.controlRadius,
+							UiTokens.BORDER_HAIRLINE,
+							ColorUtil.multiplyAlpha(softBorder, alpha * hoverAlpha),
 						)
 					}
 
-					val lineH = r.styledLineHeight(TextStyle.BODY)
+					val checkAccent = if (t.lightTheme) t.accent else ColorUtil.mix(t.accent, 0xFFFFFFFF.toInt(), 0.20f)
 					for ((i, opt) in options.withIndex()) {
 						val iy = viewportRect.y + i * rowH - scrollOffset
 						if (iy + rowH < viewportRect.y - 2f || iy > viewportRect.bottom + 2f) continue
 						val itemRect = Rect(viewportRect.x, iy, itemW, rowH)
 						val hover = i == hoveredIdx
 						val sel = i == selectedIndex
-						val fg = if (hover) ColorUtil.bestForeground(t.accent) else t.textPrimary
+						val style = if (hover || sel) TextStyle.BODY_MEDIUM else TextStyle.BODY
+						val lineH = r.styledLineHeight(style)
+						val fg = if (hover || sel) t.textPrimary else ColorUtil.mix(t.textSecondary, t.textPrimary, 0.85f)
 						if (sel) {
-							UiIcons.drawCheckmark(r, itemRect.x + 9f, itemRect.centerY, 6.5f, ColorUtil.multiplyAlpha(if (hover) fg else t.accent, alpha))
+							UiIcons.drawCheckmark(r, itemRect.x + 9f, itemRect.centerY, 6.5f, ColorUtil.multiplyAlpha(checkAccent, alpha))
 						}
 						r.drawStyledText(
 							ctx.ellipsize(opt, itemRect.width - 24f),
 							itemRect.x + 19f,
 							itemRect.y + (rowH - lineH) * 0.5f,
-							TextStyle.BODY,
+							style,
 							ColorUtil.multiplyAlpha(fg, alpha),
 						)
 					}

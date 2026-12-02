@@ -164,7 +164,7 @@ class HubSidebar(
 		r.drawStyledText(ctx.ellipsize(subtitle, infoW), axisTextX, infoTop + nameH + infoGap, TextStyle.CAPTION, ColorUtil.multiplyAlpha(t.textSecondary, alphaMul))
 		r.drawHairline(boxX + 4f, idRect.bottom + 2.5f, sideInnerW - 8f, 1f, ColorUtil.multiplyAlpha(t.separator, alphaMul * 0.65f))
 
-		// 5. 统一高对比弹簧选中胶囊（直接追踪当前选中项的实际屏幕坐标，跨区丝滑无错位）
+		// 5. 柔和微光玻璃选中胶囊 + 左侧精巧强调色竖条指示器（去大色块，保持通透高对比）
 		val targetRect = resolveRouteRowRect(currentRoute, features) ?: layout.overviewRowRect
 		if (!indicatorInitialized) {
 			indicatorYSpring.snap(targetRect.y)
@@ -173,9 +173,13 @@ class HubSidebar(
 		indicatorYSpring.setTarget(targetRect.y)
 		val smoothIndY = indicatorYSpring.update(ctx.deltaSeconds, ctx.reducedMotion)
 		val selSettled = abs(smoothIndY - targetRect.y) < 0.08f
-		val selPillBg = ColorUtil.withAlpha(t.accent, if (t.lightTheme) 236 else 224)
-		val selPillBorder = ColorUtil.withAlpha(ColorUtil.mix(t.accent, 0xFFFFFFFF.toInt(), 0.18f), if (t.lightTheme) 190 else 160)
-		val selFg = ColorUtil.bestForeground(t.accent)
+		val selPillBg = if (t.lightTheme) {
+			ColorUtil.withAlpha(ColorUtil.mix(t.controlSurface, t.accent, 0.08f), 178)
+		} else {
+			ColorUtil.withAlpha(ColorUtil.mix(t.controlSurface, t.accent, 0.14f), 146)
+		}
+		val selPillBorder = ColorUtil.withAlpha(t.accent, if (t.lightTheme) 44 else 66)
+		val selAccent = if (t.lightTheme) t.accent else ColorUtil.mix(t.accent, 0xFFFFFFFF.toInt(), 0.22f)
 
 		val indVisible = when (currentRoute) {
 			is HubRoute.FeatureDetail -> smoothIndY + targetRect.height >= layout.featuresViewportRect.y && smoothIndY <= layout.featuresViewportRect.bottom
@@ -192,11 +196,21 @@ class HubSidebar(
 				fillArgb = ColorUtil.multiplyAlpha(selPillBg, alphaMul),
 				borderArgb = ColorUtil.multiplyAlpha(selPillBorder, alphaMul),
 				thickness = UiTokens.BORDER_HAIRLINE,
-				litBorder = true,
-				elevated = true,
+				litBorder = false,
+				elevated = false,
 				theme = t,
-				shadowAlphaMul = alphaMul,
+				shadowAlphaMul = 0f,
 				snapPixels = selSettled,
+			)
+			val barH = (targetRect.height * 0.48f).coerceIn(9f, 12.5f)
+			val barY = smoothIndY + (targetRect.height - barH) * 0.5f
+			r.drawRoundedRect(
+				targetRect.x + 2.5f,
+				barY,
+				2.2f,
+				barH,
+				1.1f,
+				ColorUtil.multiplyAlpha(selAccent, alphaMul * 0.92f),
 			)
 		}
 
@@ -208,7 +222,7 @@ class HubSidebar(
 			icon = UiIcon.COMPONENTS,
 			label = I18n.tr("fancyminecraft.nav.overview"),
 			selected = currentRoute == HubRoute.Overview,
-			selFg = selFg,
+			selAccent = selAccent,
 			axisIconCx = axisIconCx,
 			axisTextX = axisTextX,
 			alphaMul = alphaMul,
@@ -233,7 +247,7 @@ class HubSidebar(
 				icon = feature.meta.icon,
 				label = feature.meta.localizedTitle(),
 				selected = isSel,
-				selFg = selFg,
+				selAccent = selAccent,
 				axisIconCx = axisIconCx,
 				axisTextX = axisTextX,
 				alphaMul = alphaMul,
@@ -251,7 +265,7 @@ class HubSidebar(
 			icon = UiIcon.APPEARANCE,
 			label = I18n.tr("fancyminecraft.nav.personalization"),
 			selected = currentRoute == HubRoute.Personalization,
-			selFg = selFg,
+			selAccent = selAccent,
 			axisIconCx = axisIconCx,
 			axisTextX = axisTextX,
 			alphaMul = alphaMul,
@@ -279,7 +293,7 @@ class HubSidebar(
 		icon: UiIcon,
 		label: String,
 		selected: Boolean,
-		selFg: Int,
+		selAccent: Int,
 		axisIconCx: Float,
 		axisTextX: Float,
 		alphaMul: Float,
@@ -292,14 +306,14 @@ class HubSidebar(
 		anim.setTarget(if (isHover) 1f else 0f)
 		val hp = anim.update(ctx.deltaSeconds, ctx.reducedMotion).coerceIn(0f, 1f)
 		if (hp > 0.02f) {
-			r.drawSquircleRect(rect.x, rect.y, rect.width, rect.height, t.controlRadius, ColorUtil.multiplyAlpha(t.cardHoverBg, alphaMul * hp * 0.75f))
+			r.drawSquircleRect(rect.x, rect.y, rect.width, rect.height, t.controlRadius, ColorUtil.multiplyAlpha(t.cardHoverBg, alphaMul * hp * 0.62f))
 		}
 
-		val iconCol = if (selected) selFg else ColorUtil.mix(t.textSecondary, t.textPrimary, 0.35f + 0.65f * hp)
+		val iconCol = if (selected) selAccent else ColorUtil.mix(t.textSecondary, t.textPrimary, 0.35f + 0.65f * hp)
 		r.drawIcon(icon, axisIconCx, rect.centerY, UiTokens.ICON_MD, ColorUtil.multiplyAlpha(iconCol, alphaMul))
 
 		val dotReserve = if (statusEnabled != null) 14f else 6f
-		val fg = if (selected) selFg else ColorUtil.mix(t.textSecondary, t.textPrimary, 0.82f + 0.18f * hp)
+		val fg = if (selected) t.textPrimary else ColorUtil.mix(t.textSecondary, t.textPrimary, 0.82f + 0.18f * hp)
 		val navStyle = if (selected) TextStyle.BODY_MEDIUM else TextStyle.BODY
 		val lineH = r.styledLineHeight(navStyle)
 		r.drawStyledText(
@@ -310,14 +324,9 @@ class HubSidebar(
 			ColorUtil.multiplyAlpha(fg, alphaMul),
 		)
 
-		// 子功能极简状态微点（启用柔和翠绿 / 停用冷灰，选中胶囊上采用高对比柔白点）
+		// 子功能极简语义状态微点（始终保持纯正翠绿/冷灰语义，不被选中态反色干扰）
 		if (statusEnabled != null) {
-			val dotCol = when {
-				selected && statusEnabled -> ColorUtil.withAlpha(selFg, 230)
-				selected -> ColorUtil.withAlpha(selFg, 96)
-				statusEnabled -> t.success
-				else -> ColorUtil.withAlpha(t.textMuted, 130)
-			}
+			val dotCol = if (statusEnabled) t.success else ColorUtil.withAlpha(t.textMuted, 130)
 			r.drawCircle(rect.right - 8f, rect.centerY, 2.2f, ColorUtil.multiplyAlpha(dotCol, alphaMul))
 		}
 	}
