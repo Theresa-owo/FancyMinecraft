@@ -26,10 +26,34 @@ data class FeatureMeta(
 }
 
 /**
+ * 子功能内部可递归嵌套的多级子页面定义（支持二级、三级及任意深度）。
+ */
+data class FeaturePage(
+	val id: String,
+	val titleKey: String,
+	val summaryKey: String = "",
+	val icon: UiIcon? = null,
+	val keywordKeys: List<String> = emptyList(),
+	val subPages: List<FeaturePage> = emptyList(),
+	val buildContent: (UiBuilder, FeatureHost) -> Unit = { _, _ -> },
+) {
+	fun localizedTitle(): String = I18n.tr(titleKey)
+	fun localizedSummary(): String = if (summaryKey.isEmpty()) "" else I18n.tr(summaryKey)
+	fun localizedKeywords(): List<String> = keywordKeys.map { I18n.tr(it) }
+
+	/** 按路径段继续向下查找嵌套子页面。 */
+	fun findDescendant(remainingPath: List<String>): FeaturePage? {
+		if (remainingPath.isEmpty()) return this
+		val child = subPages.firstOrNull { it.id == remainingPath.first() } ?: return null
+		return child.findDescendant(remainingPath.drop(1))
+	}
+}
+
+/**
  * FancyMinecraft 游戏子功能统一插件契约。
  *
  * 游戏中新增的每一项功能都应实现本接口并通过 [FeatureRegistry] 注册，
- * 管理页面会自动为其生成总览卡片、快捷开关、侧栏入口、配置详情页与全局搜索索引。
+ * 管理页面会自动为其生成总览图标、快捷启停、领域归类、配置详情页（支持任意级子页面）与跨级全局搜索索引。
  */
 interface FancyFeature {
 	/** 子功能元数据。 */
@@ -57,6 +81,16 @@ interface FancyFeature {
 	/** 可选的游戏内 HUD 渲染图层。 */
 	fun hudLayer(): FeatureHudLayer? = null
 
-	/** 使用声明式 [UiBuilder] 构建该子功能的详情配置界面。 */
+	/** 可选的递归多级子页面定义（单层功能默认返回空列表，零迁移成本）。 */
+	fun subPages(): List<FeaturePage> = emptyList()
+
+	/** 根据相对路径段解析任意深度的子页面（空路径返回 `null` 表示功能根页）。 */
+	fun resolveSubPage(path: List<String>): FeaturePage? {
+		if (path.isEmpty()) return null
+		val top = subPages().firstOrNull { it.id == path.first() } ?: return null
+		return top.findDescendant(path.drop(1))
+	}
+
+	/** 使用声明式 [UiBuilder] 构建该子功能的根详情配置界面。 */
 	fun buildSettings(root: UiBuilder, host: FeatureHost)
 }

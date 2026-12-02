@@ -8,7 +8,7 @@ import net.theresa.fancymc.components.FancyTextField
 import net.theresa.fancymc.core.Rect
 import net.theresa.fancymc.core.UiContext
 import net.theresa.fancymc.core.UiInput
-import net.theresa.fancymc.feature.FancyFeature
+import net.theresa.fancymc.feature.FeatureCategory
 import net.theresa.fancymc.feature.FeatureRegistry
 import net.theresa.fancymc.i18n.I18n
 import net.theresa.fancymc.render.ColorUtil
@@ -18,16 +18,16 @@ import net.theresa.fancymc.theme.UiTokens
 import kotlin.math.abs
 
 /**
- * 管理系统左侧通透玻璃动态导航栏。
+ * 管理系统左侧一级领域收敛导航栏（Category Sidebar）。
  *
- * 严格遵循设计规范第 01、03、04 章：
- * - 全侧栏共享唯一双铅垂基准轴：`axisIconCx = boxX + 12.5f`，`axisTextX = boxX + 24.5f`；
- * - 导航区三段式解耦布局：顶部 `总览` → 中部 `FeatureRegistry` 动态功能列表（超长自动平滑滚动 + 启停状态微点）→ 底部固定 `个性化` 与轻量脚注；
- * - 选中胶囊通过独立 Y 坐标弹簧平滑滑行，选中态文字采用 `TextStyle.BODY_MEDIUM`。
+ * 架构演进要点：
+ * - 侧栏永不平铺单个子功能，始终稳定收敛为 `总览 + 动态非空一级领域 (画面 / HUD / 玩法 / 工具) + 个性化`；
+ * - 无论扩展至多少功能与多级子菜单，侧栏均保持精简清爽、无空分类页面；
+ * - 全侧栏维持唯一双铅垂基准轴（`axisIconCx = boxX + 12.5f`，`axisTextX = boxX + 24.5f`），悬停严禁切换字重。
  */
 class HubSidebar(
 	private val onSearchChanged: (String) -> Unit,
-	private val onSelectRoute: (HubRoute) -> Unit,
+	private val onSelectRoot: (HubRoute) -> Unit,
 ) {
 	val searchField: FancyTextField = FancyTextField(
 		value = "",
@@ -37,8 +37,8 @@ class HubSidebar(
 	)
 
 	private var layout: HubLayout = HubLayout.EMPTY
-	private var currentRoute: HubRoute = HubRoute.Overview
-	private var featureScrollOffset: Float = 0f
+	private var activeSidebarRoute: HubRoute = HubRoute.Overview
+	private var categoryScrollOffset: Float = 0f
 	private var indicatorInitialized: Boolean = false
 
 	private val indicatorYSpring = SpringFloat.interactive(0f)
@@ -47,16 +47,17 @@ class HubSidebar(
 	fun updateLayout(newLayout: HubLayout) {
 		layout = newLayout
 		searchField.layout(newLayout.searchBoxRect)
-		clampFeatureScroll(FeatureRegistry.all().size)
+		val categories = FeatureRegistry.activeCategories()
+		clampCategoryScroll(categories.size)
 		if (indicatorInitialized) {
-			resolveRouteRowRect(currentRoute, FeatureRegistry.all())?.let {
+			resolveRouteRowRect(activeSidebarRoute, categories)?.let {
 				indicatorYSpring.snap(it.y)
 			}
 		}
 	}
 
-	fun setCurrentRoute(route: HubRoute) {
-		currentRoute = route
+	fun setActiveRoot(route: HubRoute) {
+		activeSidebarRoute = route
 	}
 
 	fun refreshLocalizedLabels() {
@@ -66,28 +67,33 @@ class HubSidebar(
 	private fun hoverAnimFor(key: String): AnimatedFloat =
 		hoverAnims.getOrPut(key) { AnimatedFloat(0f, UiTokens.HOVER_SPEED) }
 
-	private fun maxFeatureScroll(featureCount: Int): Float {
-		if (featureCount <= 0) return 0f
-		val totalH = featureCount * layout.navRowHeight + (featureCount - 1) * layout.navRowGap
+	private fun maxCategoryScroll(count: Int): Float {
+		if (count <= 0) return 0f
+		val totalH = count * layout.navRowHeight + (count - 1) * layout.navRowGap
 		return (totalH - layout.featuresViewportRect.height).coerceAtLeast(0f)
 	}
 
-	private fun clampFeatureScroll(featureCount: Int) {
-		featureScrollOffset = featureScrollOffset.coerceIn(0f, maxFeatureScroll(featureCount))
+	private fun clampCategoryScroll(count: Int) {
+		categoryScrollOffset = categoryScrollOffset.coerceIn(0f, maxCategoryScroll(count))
 	}
 
-	private fun featureRowRect(index: Int): Rect {
+	private fun categoryRowRect(index: Int): Rect {
 		val vp = layout.featuresViewportRect
-		val y = vp.y + index * (layout.navRowHeight + layout.navRowGap) - featureScrollOffset
+		val y = vp.y + index * (layout.navRowHeight + layout.navRowGap) - categoryScrollOffset
 		return UiTokens.snapRectToPixels(vp.x, y, vp.width, layout.navRowHeight)
 	}
 
-	private fun resolveRouteRowRect(route: HubRoute, features: List<FancyFeature>): Rect? = when (route) {
+	private fun resolveRouteRowRect(route: HubRoute, categories: List<FeatureCategory>): Rect? = when (route) {
 		HubRoute.Overview -> layout.overviewRowRect
 		HubRoute.Personalization -> layout.personalizationRowRect
+		is HubRoute.Category -> {
+			val idx = categories.indexOf(route.category)
+			if (idx >= 0) categoryRowRect(idx) else layout.overviewRowRect
+		}
 		is HubRoute.FeatureDetail -> {
-			val idx = features.indexOfFirst { it.meta.id == route.featureId }
-			if (idx >= 0) featureRowRect(idx) else layout.overviewRowRect
+			val cat = FeatureRegistry.findById(route.featureId)?.meta?.category
+			val idx = if (cat != null) categories.indexOf(cat) else -1
+			if (idx >= 0) categoryRowRect(idx) else layout.overviewRowRect
 		}
 	}
 
@@ -102,8 +108,9 @@ class HubSidebar(
 		val t = ctx.theme
 		val wRad = t.windowRadius
 		val sidebarRect = layout.sidebarRect
-		val features = FeatureRegistry.all()
-		clampFeatureScroll(features.size)
+		val allFeatures = FeatureRegistry.all()
+		val categories = FeatureRegistry.activeCategories()
+		clampCategoryScroll(categories.size)
 
 		// 1. 通透玻璃侧栏底板与右边界微线
 		r.pushScissor(sidebarRect)
@@ -119,7 +126,7 @@ class HubSidebar(
 		val sidePad = UiTokens.SIDEBAR_PAD
 		val sideInnerW = sidebarRect.width - sidePad * 2f
 		val boxX = sidebarRect.x + sidePad
-		// 严格遵循 PDF 设计规范：全侧栏唯一双铅垂基准轴 (+12.5 / +24.5)
+		// 严格遵循设计规范：全侧栏唯一双铅垂基准轴 (+12.5 / +24.5)
 		val axisIconCx = boxX + 12.5f
 		val axisTextX = boxX + 24.5f
 		val sideItemRad = t.controlRadius
@@ -135,10 +142,10 @@ class HubSidebar(
 			ColorUtil.multiplyAlpha(t.textPrimary, alphaMul),
 		)
 
-		// 3. 搜索框
+		// 3. 全局跨级搜索框
 		searchField.render(ctx)
 
-		// 4. 轻量玩家信息条（无厚重白框，聚焦核心导航）
+		// 4. 轻量玩家信息条
 		val idRect = layout.profileRowRect
 		val initial = playerName.firstOrNull()?.uppercaseChar()?.toString()
 			?: I18n.tr("fancyminecraft.app.default_player").firstOrNull()?.uppercaseChar()?.toString()
@@ -158,14 +165,14 @@ class HubSidebar(
 		val subH = r.styledLineHeight(TextStyle.CAPTION)
 		val infoGap = if (idRect.height < 28f) 1.0f else 1.5f
 		val infoTop = idRect.y + (idRect.height - (nameH + infoGap + subH)) * 0.5f
-		val enabledCount = features.count { it.enabled }
-		val subtitle = I18n.tr("fancyminecraft.app.profile_subtitle", enabledCount, features.size)
+		val enabledCount = allFeatures.count { it.enabled }
+		val subtitle = I18n.tr("fancyminecraft.app.profile_subtitle", enabledCount, allFeatures.size)
 		r.drawStyledText(ctx.ellipsize(playerName, infoW), axisTextX, infoTop, TextStyle.BODY_MEDIUM, ColorUtil.multiplyAlpha(t.textPrimary, alphaMul))
 		r.drawStyledText(ctx.ellipsize(subtitle, infoW), axisTextX, infoTop + nameH + infoGap, TextStyle.CAPTION, ColorUtil.multiplyAlpha(t.textSecondary, alphaMul))
 		r.drawHairline(boxX + 4f, idRect.bottom + 2.5f, sideInnerW - 8f, 1f, ColorUtil.multiplyAlpha(t.separator, alphaMul * 0.65f))
 
-		// 5. 柔和微光玻璃选中胶囊 + 左侧精巧强调色竖条指示器（去大色块，保持通透高对比）
-		val targetRect = resolveRouteRowRect(currentRoute, features) ?: layout.overviewRowRect
+		// 5. 柔和微光玻璃选中胶囊 + 左侧 2.2px 精巧强调色细条（零高饱和大色块）
+		val targetRect = resolveRouteRowRect(activeSidebarRoute, categories) ?: layout.overviewRowRect
 		if (!indicatorInitialized) {
 			indicatorYSpring.snap(targetRect.y)
 			indicatorInitialized = true
@@ -174,15 +181,15 @@ class HubSidebar(
 		val smoothIndY = indicatorYSpring.update(ctx.deltaSeconds, ctx.reducedMotion)
 		val selSettled = abs(smoothIndY - targetRect.y) < 0.08f
 		val selPillBg = if (t.lightTheme) {
-			ColorUtil.withAlpha(ColorUtil.mix(t.controlSurface, t.accent, 0.08f), 178)
+			ColorUtil.withAlpha(ColorUtil.mix(t.controlSurface, t.accent, 0.07f), 174)
 		} else {
-			ColorUtil.withAlpha(ColorUtil.mix(t.controlSurface, t.accent, 0.14f), 146)
+			ColorUtil.withAlpha(ColorUtil.mix(t.controlSurface, t.accent, 0.13f), 140)
 		}
-		val selPillBorder = ColorUtil.withAlpha(t.accent, if (t.lightTheme) 44 else 66)
+		val selPillBorder = ColorUtil.withAlpha(t.accent, if (t.lightTheme) 42 else 62)
 		val selAccent = if (t.lightTheme) t.accent else ColorUtil.mix(t.accent, 0xFFFFFFFF.toInt(), 0.22f)
 
-		val indVisible = when (currentRoute) {
-			is HubRoute.FeatureDetail -> smoothIndY + targetRect.height >= layout.featuresViewportRect.y && smoothIndY <= layout.featuresViewportRect.bottom
+		val indVisible = when (activeSidebarRoute) {
+			is HubRoute.Category -> smoothIndY + targetRect.height >= layout.featuresViewportRect.y && smoothIndY <= layout.featuresViewportRect.bottom
 			else -> true
 		}
 		if (indVisible) {
@@ -221,37 +228,38 @@ class HubSidebar(
 			rect = layout.overviewRowRect,
 			icon = UiIcon.COMPONENTS,
 			label = I18n.tr("fancyminecraft.nav.overview"),
-			selected = currentRoute == HubRoute.Overview,
+			selected = activeSidebarRoute == HubRoute.Overview,
 			selAccent = selAccent,
 			axisIconCx = axisIconCx,
 			axisTextX = axisTextX,
 			alphaMul = alphaMul,
-			statusEnabled = null,
+			trailingCount = null,
 		)
 
-		// 中部功能区分隔线
+		// 中部一级领域分隔线
 		r.drawHairline(boxX + 4f, layout.featuresSeparatorY, sideInnerW - 8f, 1f, ColorUtil.multiplyAlpha(t.separator, alphaMul * 0.55f))
 
-		// 7. 中部动态功能列表（自动同步 FeatureRegistry，超长平滑裁剪滚动）
+		// 7. 中部一级领域导航（仅渲染含已注册功能的非空领域，永不随功能数量膨胀）
 		val vp = layout.featuresViewportRect
-		val needClip = maxFeatureScroll(features.size) > 0.5f
+		val needClip = maxCategoryScroll(categories.size) > 0.5f
 		if (needClip) r.pushScissor(vp)
-		for ((i, feature) in features.withIndex()) {
-			val rr = featureRowRect(i)
+		for ((i, category) in categories.withIndex()) {
+			val rr = categoryRowRect(i)
 			if (rr.bottom < vp.y - 2f || rr.y > vp.bottom + 2f) continue
-			val isSel = currentRoute == HubRoute.FeatureDetail(feature.meta.id)
+			val isSel = activeSidebarRoute == HubRoute.Category(category)
+			val catCount = FeatureRegistry.byCategory(category).size
 			renderNavRow(
 				ctx = ctx,
-				key = "feature:${feature.meta.id}",
+				key = "category:${category.name}",
 				rect = rr,
-				icon = feature.meta.icon,
-				label = feature.meta.localizedTitle(),
+				icon = category.icon,
+				label = I18n.tr(category.labelKey),
 				selected = isSel,
 				selAccent = selAccent,
 				axisIconCx = axisIconCx,
 				axisTextX = axisTextX,
 				alphaMul = alphaMul,
-				statusEnabled = if (feature.meta.supportsToggle) feature.enabled else null,
+				trailingCount = catCount,
 			)
 		}
 		if (needClip) r.popScissor()
@@ -264,12 +272,12 @@ class HubSidebar(
 			rect = layout.personalizationRowRect,
 			icon = UiIcon.APPEARANCE,
 			label = I18n.tr("fancyminecraft.nav.personalization"),
-			selected = currentRoute == HubRoute.Personalization,
+			selected = activeSidebarRoute == HubRoute.Personalization,
 			selAccent = selAccent,
 			axisIconCx = axisIconCx,
 			axisTextX = axisTextX,
 			alphaMul = alphaMul,
-			statusEnabled = null,
+			trailingCount = null,
 		)
 
 		// 9. 底部轻量无框状态脚注（矮屏自动隐藏确保零重叠）
@@ -297,7 +305,7 @@ class HubSidebar(
 		axisIconCx: Float,
 		axisTextX: Float,
 		alphaMul: Float,
-		statusEnabled: Boolean?,
+		trailingCount: Int?,
 	) {
 		val r = ctx.renderer
 		val t = ctx.theme
@@ -306,28 +314,42 @@ class HubSidebar(
 		anim.setTarget(if (isHover) 1f else 0f)
 		val hp = anim.update(ctx.deltaSeconds, ctx.reducedMotion).coerceIn(0f, 1f)
 		if (hp > 0.02f) {
-			r.drawSquircleRect(rect.x, rect.y, rect.width, rect.height, t.controlRadius, ColorUtil.multiplyAlpha(t.cardHoverBg, alphaMul * hp * 0.62f))
+			val hoverBg = if (t.lightTheme) {
+				ColorUtil.withAlpha(0xFF0F172A.toInt(), (14 * hp).toInt())
+			} else {
+				ColorUtil.withAlpha(0xFFFFFFFF.toInt(), (18 * hp).toInt())
+			}
+			r.drawSquircleRect(rect.x, rect.y, rect.width, rect.height, t.controlRadius, ColorUtil.multiplyAlpha(hoverBg, alphaMul))
 		}
 
 		val iconCol = if (selected) selAccent else ColorUtil.mix(t.textSecondary, t.textPrimary, 0.35f + 0.65f * hp)
 		r.drawIcon(icon, axisIconCx, rect.centerY, UiTokens.ICON_MD, ColorUtil.multiplyAlpha(iconCol, alphaMul))
 
-		val dotReserve = if (statusEnabled != null) 14f else 6f
+		val countText = trailingCount?.toString()
+		val countW = if (countText != null) r.styledTextWidth(countText, TextStyle.CAPTION) + 10f else 6f
 		val fg = if (selected) t.textPrimary else ColorUtil.mix(t.textSecondary, t.textPrimary, 0.82f + 0.18f * hp)
+		// 仅持久化选中态使用 BODY_MEDIUM；未选中悬停恒保持 BODY 绝不引起字形偏移
 		val navStyle = if (selected) TextStyle.BODY_MEDIUM else TextStyle.BODY
 		val lineH = r.styledLineHeight(navStyle)
 		r.drawStyledText(
-			ctx.ellipsize(label, (rect.right - axisTextX - dotReserve).coerceAtLeast(24f)),
+			ctx.ellipsize(label, (rect.right - axisTextX - countW).coerceAtLeast(24f)),
 			axisTextX,
 			rect.y + (rect.height - lineH) * 0.5f,
 			navStyle,
 			ColorUtil.multiplyAlpha(fg, alphaMul),
 		)
 
-		// 子功能极简语义状态微点（始终保持纯正翠绿/冷灰语义，不被选中态反色干扰）
-		if (statusEnabled != null) {
-			val dotCol = if (statusEnabled) t.success else ColorUtil.withAlpha(t.textMuted, 130)
-			r.drawCircle(rect.right - 8f, rect.centerY, 2.2f, ColorUtil.multiplyAlpha(dotCol, alphaMul))
+		if (countText != null) {
+			val capH = r.styledLineHeight(TextStyle.CAPTION)
+			val numW = r.styledTextWidth(countText, TextStyle.CAPTION)
+			val numCol = if (selected) ColorUtil.mix(t.textSecondary, selAccent, 0.45f) else t.textMuted
+			r.drawStyledText(
+				countText,
+				rect.right - 7f - numW,
+				rect.y + (rect.height - capH) * 0.5f,
+				TextStyle.CAPTION,
+				ColorUtil.multiplyAlpha(numCol, alphaMul * 0.88f),
+			)
 		}
 	}
 
@@ -336,18 +358,18 @@ class HubSidebar(
 		if (searchField.mouseClicked(ctx, mouseX, mouseY, button)) return true
 
 		if (layout.overviewRowRect.contains(mouseX, mouseY)) {
-			onSelectRoute(HubRoute.Overview)
+			onSelectRoot(HubRoute.Overview)
 			return true
 		}
 		if (layout.personalizationRowRect.contains(mouseX, mouseY)) {
-			onSelectRoute(HubRoute.Personalization)
+			onSelectRoot(HubRoute.Personalization)
 			return true
 		}
 		if (layout.featuresViewportRect.contains(mouseX, mouseY)) {
-			val features = FeatureRegistry.all()
-			for ((i, feature) in features.withIndex()) {
-				if (featureRowRect(i).contains(mouseX, mouseY)) {
-					onSelectRoute(HubRoute.FeatureDetail(feature.meta.id))
+			val categories = FeatureRegistry.activeCategories()
+			for ((i, category) in categories.withIndex()) {
+				if (categoryRowRect(i).contains(mouseX, mouseY)) {
+					onSelectRoot(HubRoute.Category(category))
 					return true
 				}
 			}
@@ -360,9 +382,9 @@ class HubSidebar(
 
 	fun mouseScrolled(mouseX: Double, mouseY: Double, vAmount: Double): Boolean {
 		if (!layout.featuresViewportRect.contains(mouseX, mouseY)) return false
-		val maxScroll = maxFeatureScroll(FeatureRegistry.all().size)
+		val maxScroll = maxCategoryScroll(FeatureRegistry.activeCategories().size)
 		if (maxScroll <= 0.5f) return false
-		featureScrollOffset = (featureScrollOffset - vAmount.toFloat() * 18f).coerceIn(0f, maxScroll)
+		categoryScrollOffset = (categoryScrollOffset - vAmount.toFloat() * 18f).coerceIn(0f, maxScroll)
 		return true
 	}
 

@@ -11,8 +11,11 @@ object UiInput {
 	const val LEFT_BUTTON: Int = InputConstants.MOUSE_BUTTON_LEFT
 	const val MIDDLE_BUTTON: Int = InputConstants.MOUSE_BUTTON_MIDDLE
 	const val RIGHT_BUTTON: Int = InputConstants.MOUSE_BUTTON_RIGHT
+	const val BACK_BUTTON: Int = InputConstants.MOUSE_BUTTON_4
 
 	fun isLeftButton(button: Int): Boolean = button == LEFT_BUTTON
 
 	fun isRightButton(button: Int): Boolean = button == RIGHT_BUTTON
+
+	fun isBackButton(button: Int): Boolean = button == BACK_BUTTON
 }

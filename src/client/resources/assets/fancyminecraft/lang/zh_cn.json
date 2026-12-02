@@ -19,6 +19,7 @@
 
   "fancyminecraft.nav.overview": "总览",
   "fancyminecraft.nav.personalization": "个性化",
+  "fancyminecraft.nav.back": "返回上一级",
 
   "fancyminecraft.overview.empty_header": "暂无功能",
   "fancyminecraft.overview.empty_desc": "当前没有已注册的功能模块。",

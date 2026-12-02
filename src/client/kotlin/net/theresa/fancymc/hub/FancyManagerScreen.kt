@@ -1,5 +1,6 @@
 package net.theresa.fancymc.hub
 
+import com.mojang.blaze3d.platform.InputConstants
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.CharacterEvent
@@ -31,12 +32,12 @@ import net.theresa.fancymc.theme.UiTokens
 import kotlin.math.abs
 
 /**
- * FancyMinecraft 解耦式功能管理系统主页面。
+ * FancyMinecraft 解耦式多级功能管理系统主页面。
  *
- * 仅承担顶层窗口容器壳、动效、模糊源生命周期与事件分发职责，完全不硬编码任何具体游戏功能：
- * - 导航与详情页动态消费 [FeatureRegistry] 与 [PersonalizationRegistry]；
- * - 侧栏、顶栏、搜索与总览拆分至 [HubSidebar]、[HubTopbar]、[HubSearchEngine] 与 [OverviewPage]；
- * - 通过实现 [ScreenBlurProvider] 向 [BackdropBlurManager] 注册，彻底切断底层渲染与 Mixin 的反向依赖。
+ * 仅承担顶层窗口容器壳、导航栈动效、模糊源生命周期与事件分发职责，完全不硬编码任何具体游戏功能：
+ * - 左侧栏收敛为一级领域导航（[HubSidebar]）；
+ * - 顶栏支持返回按钮与可点击多级面包屑（[HubTopbar]）；
+ * - 主内容区依托不可变 [HubNavStack] 支持无限深度 `FeaturePage` 钻取、水平 Push/Pop 过渡与鼠标侧键/键盘返回。
  */
 class FancyManagerScreen @JvmOverloads constructor(
 	private val parentScreen: Screen? = null,
@@ -47,7 +48,7 @@ class FancyManagerScreen @JvmOverloads constructor(
 	private val toasts = ToastManager.global
 	private var focusedNode: UiNode? = null
 
-	private var currentRoute: HubRoute = initialRoute
+	private var navStack: HubNavStack = HubNavStack.initial(initialRoute)
 	private var layout: HubLayout = HubLayout.EMPTY
 	private var blurActive: Boolean = false
 	private var latestBlurTarget: Int = 68
@@ -56,7 +57,8 @@ class FancyManagerScreen @JvmOverloads constructor(
 	private var lastFrameNanos: Long = System.nanoTime()
 
 	private val openSpring = SpringFloat.snappy(0.05f).apply { setTarget(1f) }
-	private val pageSlideSpring = SpringFloat.snappy(0f)
+	private val pageSlideXSpring = SpringFloat.snappy(0f)
+	private val pageSlideYSpring = SpringFloat.snappy(0f)
 	private val pageFadeSpring = SpringFloat.snappy(1f)
 	private val modalDepthSpring = SpringFloat.smooth(0f)
 	private val topbarScrollAnim = AnimatedFloat(0f, 14f)
@@ -64,6 +66,8 @@ class FancyManagerScreen @JvmOverloads constructor(
 	private val pageScrolls = LinkedHashMap<HubRoute, ScrollContainer>()
 	private var globalSearchScroll: ScrollContainer? = null
 	private var lastGlobalSearchQuery: String = ""
+
+	private val currentRoute: HubRoute get() = navStack.current
 
 	private val featureHost = object : FeatureHost {
 		override fun interactionContext(): UiContext = createInteractionContext()
@@ -81,24 +85,69 @@ class FancyManagerScreen @JvmOverloads constructor(
 		}
 
 		override fun navigateToFeature(featureId: String) {
-			if (FeatureRegistry.findById(featureId) != null) {
-				switchRoute(HubRoute.FeatureDetail(featureId))
-			}
+			if (FeatureRegistry.findById(featureId) == null) return
+			val fromGlobalSearch = globalSearchScroll != null
+			if (fromGlobalSearch) clearSearchBox()
+			applyNavTransition(
+				next = navStack.navigateToFeature(featureId, useCategoryRoot = fromGlobalSearch),
+				transition = NavTransition.PUSH,
+			)
+		}
+
+		override fun navigateToFeaturePage(featureId: String, pagePath: List<String>) {
+			if (FeatureRegistry.findById(featureId) == null) return
+			val fromGlobalSearch = globalSearchScroll != null
+			if (fromGlobalSearch) clearSearchBox()
+			applyNavTransition(
+				next = navStack.navigateToFeature(featureId, pagePath, useCategoryRoot = true),
+				transition = NavTransition.PUSH,
+			)
+		}
+
+		override fun pushSubPage(pageId: String) {
+			val cur = currentRoute as? HubRoute.FeatureDetail ?: return
+			val feature = FeatureRegistry.findById(cur.featureId) ?: return
+			val nextPath = cur.pagePath + pageId
+			if (feature.resolveSubPage(nextPath) == null) return
+			applyNavTransition(
+				next = navStack.push(HubRoute.FeatureDetail(cur.featureId, nextPath)),
+				transition = NavTransition.PUSH,
+			)
+		}
+
+		override fun popPage() {
+			if (!navStack.canPop) return
+			applyNavTransition(navStack.pop(), NavTransition.POP)
+		}
+
+		override fun popToRoot() {
+			if (!navStack.canPop) return
+			applyNavTransition(navStack.popToRoot(), NavTransition.POP)
 		}
 
 		override fun navigateToPersonalization() {
-			switchRoute(HubRoute.Personalization)
+			if (globalSearchScroll != null) clearSearchBox()
+			selectSidebarRoot(HubRoute.Personalization)
 		}
+	}
+
+	private enum class NavTransition {
+		ROOT_DOWN,
+		ROOT_UP,
+		PUSH,
+		POP,
 	}
 
 	private val sidebar = HubSidebar(
 		onSearchChanged = { q -> applySearch(q) },
-		onSelectRoute = { route -> switchRoute(route) },
+		onSelectRoot = { rootRoute -> selectSidebarRoot(rootRoute) },
 	)
 
 	private val topbar = HubTopbar(
 		onThemeClick = { anchor -> PersonalizationRegistry.showThemePopover(featureHost, anchor) },
 		onCloseClick = { onClose() },
+		onBackClick = { featureHost.popPage() },
+		onBreadcrumbClick = { idx -> popToBreadcrumb(idx) },
 	)
 
 	override fun isBlurOverrideActive(): Boolean = blurActive && FancyConfig.blurEnabled
@@ -117,13 +166,12 @@ class FancyManagerScreen @JvmOverloads constructor(
 		openSpring.setTarget(1f)
 		lastFrameNanos = System.nanoTime()
 
-		// 若初始路由指向已不存在的子功能，优雅回退到总览页
-		if (currentRoute is HubRoute.FeatureDetail &&
-			FeatureRegistry.findById((currentRoute as HubRoute.FeatureDetail).featureId) == null
-		) {
-			currentRoute = HubRoute.Overview
+		// 校验初始导航栈有效性，若目标功能已被注销则优雅回退至总览页
+		val cur = navStack.current
+		if (cur is HubRoute.FeatureDetail && FeatureRegistry.findById(cur.featureId) == null) {
+			navStack = HubNavStack.initial(HubRoute.Overview)
 		}
-		sidebar.setCurrentRoute(currentRoute)
+		sidebar.setActiveRoot(navStack.sidebarRoute())
 
 		rebuildAllPages()
 		recomputeLayout()
@@ -164,27 +212,118 @@ class FancyManagerScreen @JvmOverloads constructor(
 		super.removed()
 	}
 
-	private fun routeOrder(route: HubRoute): Int = when (route) {
+	private fun rootOrder(route: HubRoute): Int = when (route) {
 		HubRoute.Overview -> 0
-		is HubRoute.FeatureDetail -> {
-			val idx = FeatureRegistry.all().indexOfFirst { it.meta.id == route.featureId }
-			if (idx >= 0) idx + 1 else 1
-		}
+		is HubRoute.Category -> 10 + route.category.order
 		HubRoute.Personalization -> 10_000
+		is HubRoute.FeatureDetail -> {
+			val cat = FeatureRegistry.findById(route.featureId)?.meta?.category
+			if (cat != null) 10 + cat.order else 1
+		}
 	}
 
-	private fun switchRoute(target: HubRoute) {
-		if (target == currentRoute) return
-		val goingDown = routeOrder(target) > routeOrder(currentRoute)
-		currentRoute = target
-		sidebar.setCurrentRoute(target)
-		pageFadeSpring.snap(0.20f)
+	private fun selectSidebarRoot(targetRoot: HubRoute) {
+		val currentRoot = navStack.sidebarRoute()
+		if (targetRoot == currentRoot) {
+			if (navStack.canPop) {
+				applyNavTransition(navStack.popToRoot(), NavTransition.POP)
+			}
+			return
+		}
+		val transition = if (rootOrder(targetRoot) > rootOrder(currentRoot)) {
+			NavTransition.ROOT_DOWN
+		} else {
+			NavTransition.ROOT_UP
+		}
+		applyNavTransition(navStack.switchRoot(targetRoot), transition)
+	}
+
+	private fun popToBreadcrumb(index: Int) {
+		val next = navStack.popToIndex(index)
+		if (next == navStack) return
+		applyNavTransition(next, NavTransition.POP)
+	}
+
+	private fun applyNavTransition(next: HubNavStack, transition: NavTransition) {
+		if (next == navStack) return
+		navStack = next
+		sidebar.setActiveRoot(navStack.sidebarRoute())
+		overlays.dismissPopup(immediate = true)
+		focusedNode = null
+
+		pageFadeSpring.snap(0.24f)
 		pageFadeSpring.setTarget(1f)
-		pageSlideSpring.snap(if (goingDown) 9f else -9f)
-		pageSlideSpring.setTarget(0f)
+		when (transition) {
+			NavTransition.ROOT_DOWN -> {
+				pageSlideXSpring.snap(0f)
+				pageSlideYSpring.snap(9f)
+				pageSlideYSpring.setTarget(0f)
+			}
+			NavTransition.ROOT_UP -> {
+				pageSlideXSpring.snap(0f)
+				pageSlideYSpring.snap(-9f)
+				pageSlideYSpring.setTarget(0f)
+			}
+			NavTransition.PUSH -> {
+				pageSlideYSpring.snap(0f)
+				pageSlideXSpring.snap(18f)
+				pageSlideXSpring.setTarget(0f)
+			}
+			NavTransition.POP -> {
+				pageSlideYSpring.snap(0f)
+				pageSlideXSpring.snap(-18f)
+				pageSlideXSpring.setTarget(0f)
+			}
+		}
+
+		getOrBuildPage(currentRoute)
 		applySearch(sidebar.searchField.value)
 		layoutPages()
 	}
+
+	private fun clearSearchBox() {
+		if (sidebar.searchField.value.isNotEmpty()) {
+			sidebar.searchField.value = ""
+		}
+		globalSearchScroll = null
+		lastGlobalSearchQuery = ""
+	}
+
+	private fun buildScrollForRoute(route: HubRoute): ScrollContainer {
+		val col = Column(gap = UiTokens.SECTION_GAP)
+		val builder = UiBuilder(col)
+		when (route) {
+			HubRoute.Overview -> OverviewPage.build(builder, featureHost)
+			is HubRoute.Category -> OverviewPage.buildCategory(builder, route.category, featureHost)
+			HubRoute.Personalization -> PersonalizationRegistry.buildAll(builder, featureHost)
+			is HubRoute.FeatureDetail -> {
+				val feature = FeatureRegistry.findById(route.featureId)
+				if (feature != null) {
+					if (route.pagePath.isEmpty()) {
+						feature.buildSettings(builder, featureHost)
+					} else {
+						val page = feature.resolveSubPage(route.pagePath)
+						if (page != null) {
+							page.buildContent(builder, featureHost)
+						} else {
+							feature.buildSettings(builder, featureHost)
+						}
+					}
+				}
+			}
+		}
+		val topInset = layout.topbarRect.height.takeIf { it > 0f } ?: UiTokens.TOPBAR_H
+		val scroll = ScrollContainer(col)
+			.padding(UiTokens.PAGE_PAD_X, UiTokens.PAGE_PAD_Y)
+			.topInset(topInset)
+		if (!layout.contentViewportRect.isEmpty) {
+			scroll.layout(layout.contentViewportRect)
+		}
+		return scroll
+	}
+
+	private fun getOrBuildPage(route: HubRoute): ScrollContainer =
+		pageScrolls.getOrPut(route) { buildScrollForRoute(route) }
 
 	private fun rebuildAllPages() {
 		pagesDirty = false
@@ -192,31 +331,22 @@ class FancyManagerScreen @JvmOverloads constructor(
 		for ((route, scroll) in pageScrolls) {
 			savedOffsets[route] = scroll.currentScrollOffset()
 		}
-		pageScrolls.clear()
-
-		val routes = buildList {
-			add(HubRoute.Overview)
-			for (feature in FeatureRegistry.all()) {
-				add(HubRoute.FeatureDetail(feature.meta.id))
-			}
-			add(HubRoute.Personalization)
+		val routesToBuild = LinkedHashSet<HubRoute>()
+		routesToBuild.add(HubRoute.Overview)
+		for (cat in FeatureRegistry.activeCategories()) {
+			routesToBuild.add(HubRoute.Category(cat))
 		}
+		routesToBuild.add(HubRoute.Personalization)
+		routesToBuild.addAll(navStack.entries)
+		routesToBuild.addAll(savedOffsets.keys)
 
-		val topInset = layout.topbarRect.height.takeIf { it > 0f } ?: UiTokens.TOPBAR_H
-		for (route in routes) {
-			val col = Column(gap = UiTokens.SECTION_GAP)
-			val builder = UiBuilder(col)
-			when (route) {
-				HubRoute.Overview -> OverviewPage.build(builder, featureHost)
-				is HubRoute.FeatureDetail -> FeatureRegistry.findById(route.featureId)?.buildSettings(builder, featureHost)
-				HubRoute.Personalization -> PersonalizationRegistry.buildAll(builder, featureHost)
-			}
-			val scroll = ScrollContainer(col)
-				.padding(UiTokens.PAGE_PAD_X, UiTokens.PAGE_PAD_Y)
-				.topInset(topInset)
-			if (!layout.contentViewportRect.isEmpty) {
-				scroll.layout(layout.contentViewportRect)
-				savedOffsets[route]?.let { scroll.restoreScrollOffset(it) }
+		pageScrolls.clear()
+		for (route in routesToBuild) {
+			val scroll = buildScrollForRoute(route)
+			savedOffsets[route]?.let {
+				if (!layout.contentViewportRect.isEmpty) {
+					scroll.restoreScrollOffset(it)
+				}
 			}
 			pageScrolls[route] = scroll
 		}
@@ -228,16 +358,16 @@ class FancyManagerScreen @JvmOverloads constructor(
 	}
 
 	private fun applySearch(query: String) {
-		val cur = pageScrolls[currentRoute]
-		val hasLocalHit = if (cur != null) HubSearchEngine.filterPage(cur, query) else false
+		val cur = getOrBuildPage(currentRoute)
+		val hasLocalHit = HubSearchEngine.filterPage(cur, query)
 		val trimmed = query.trim()
 		if (trimmed.isEmpty()) {
 			globalSearchScroll = null
 			lastGlobalSearchQuery = ""
 			return
 		}
-		// 在「总览」页或当前页无局部命中时，生成跨模块全局检索直达结果页
-		if (currentRoute == HubRoute.Overview || !hasLocalHit) {
+		val isGridRoot = currentRoute == HubRoute.Overview || currentRoute is HubRoute.Category
+		if (isGridRoot || !hasLocalHit) {
 			if (lastGlobalSearchQuery != trimmed || globalSearchScroll == null) {
 				val matches = HubSearchEngine.searchGlobal(trimmed)
 				val col = Column(gap = UiTokens.SECTION_GAP)
@@ -262,7 +392,7 @@ class FancyManagerScreen @JvmOverloads constructor(
 		if (query.isNotEmpty() && globalSearchScroll != null) {
 			return globalSearchScroll!!
 		}
-		return pageScrolls[currentRoute] ?: pageScrolls[HubRoute.Overview]!!
+		return getOrBuildPage(currentRoute)
 	}
 
 	private fun recomputeLayout() {
@@ -395,25 +525,26 @@ class FancyManagerScreen @JvmOverloads constructor(
 			renderer.drawSquircleRect(winRect.x, winRect.y, winRect.width, winRect.height, wRad, ColorUtil.multiplyAlpha(t.windowBg, alphaMul))
 		}
 
-		// 3. 左侧通透玻璃动态导航栏
+		// 3. 左侧一级领域收敛导航栏
 		val userName = runCatching { minecraft.user.name }.getOrNull()?.takeIf { it.isNotBlank() }
 			?: I18n.tr("fancyminecraft.app.default_player")
 		sidebar.render(ctx, userName, alphaMul, isFrosted, sideMatMode)
 
-		// 4. 右侧可滚动内容区（先于顶栏绘制，向下滚动时平滑滑入毛玻璃顶栏下方）
+		// 4. 右侧可滚动内容区（支持垂直同级切换与水平 Push/Pop 钻取动效）
 		val activeContent = activeScroll()
 		val pageFade = pageFadeSpring.update(dt, reduced).coerceIn(0f, 1f)
-		val pageSlideY = pageSlideSpring.update(dt, reduced)
+		val pageSlideX = pageSlideXSpring.update(dt, reduced)
+		val pageSlideY = pageSlideYSpring.update(dt, reduced)
 		if (pageFade > 0.02f) {
 			if (activeContent.bounds != layout.contentViewportRect) {
 				activeContent.topInset(layout.topbarRect.height)
 				activeContent.layout(layout.contentViewportRect)
 			}
-			val hasSlide = abs(pageSlideY) > 0.05f
+			val hasSlide = abs(pageSlideX) > 0.05f || abs(pageSlideY) > 0.05f
 			if (hasSlide) {
 				renderer.pushScissor(layout.contentViewportRect)
 				renderer.pushPose()
-				renderer.translate(0f, pageSlideY)
+				renderer.translate(pageSlideX, pageSlideY)
 			}
 			activeContent.render(ctx)
 			if (hasSlide) {
@@ -422,11 +553,11 @@ class FancyManagerScreen @JvmOverloads constructor(
 			}
 		}
 
-		// 5. 悬浮毛玻璃顶栏
+		// 5. 悬浮毛玻璃动态面包屑顶栏
 		val rawScrollDepth = (activeContent.visualScrollOffset / 16f).coerceIn(0f, 1f)
 		topbarScrollAnim.setTarget(rawScrollDepth)
 		val scrollP = topbarScrollAnim.update(dt, reduced).coerceIn(0f, 1f)
-		topbar.render(ctx, currentRoute.localizedTitle(), alphaMul, scrollP)
+		topbar.render(ctx, navStack.breadcrumbs(), alphaMul, scrollP)
 
 		// 6. 窗体克制细腻外轮廓描边
 		renderer.drawSquircleBorder(
@@ -462,14 +593,22 @@ class FancyManagerScreen @JvmOverloads constructor(
 			return handled
 		}
 
-		if (!UiInput.isLeftButton(button)) return super.mouseClicked(event, isDoubleClick)
+		// 支持鼠标侧键 Back 快速返回上一级页面
+		if (UiInput.isBackButton(button) && navStack.canPop) {
+			featureHost.popPage()
+			return true
+		}
 
-		if (topbar.mouseClicked(ctx, mouseX, mouseY, button)) {
+		if (!UiInput.isLeftButton(button) && !UiInput.isRightButton(button)) {
+			return super.mouseClicked(event, isDoubleClick)
+		}
+
+		if (UiInput.isLeftButton(button) && topbar.mouseClicked(ctx, mouseX, mouseY, button)) {
 			focusedNode = ctx.focusedNode
 			return true
 		}
 
-		if (sidebar.mouseClicked(ctx, mouseX, mouseY, button)) {
+		if (UiInput.isLeftButton(button) && sidebar.mouseClicked(ctx, mouseX, mouseY, button)) {
 			focusedNode = ctx.focusedNode
 			return true
 		}
@@ -479,8 +618,10 @@ class FancyManagerScreen @JvmOverloads constructor(
 			return true
 		}
 
-		ctx.clearFocus()
-		focusedNode = null
+		if (UiInput.isLeftButton(button)) {
+			ctx.clearFocus()
+			focusedNode = null
+		}
 		return true
 	}
 
@@ -541,6 +682,15 @@ class FancyManagerScreen @JvmOverloads constructor(
 		if (activeScroll().keyPressed(ctx, event)) {
 			focusedNode = ctx.focusedNode
 			return true
+		}
+		// 非输入焦点下支持 Alt + Left / Backspace 快捷返回上一层
+		if (focusedNode == null && navStack.canPop) {
+			val isAltLeft = event.hasAltDown() && (event.isLeft || event.key() == InputConstants.KEY_LEFT)
+			val isBackspace = event.key() == InputConstants.KEY_BACKSPACE
+			if (isAltLeft || isBackspace) {
+				featureHost.popPage()
+				return true
+			}
 		}
 		if (event.isEscape) {
 			onClose()

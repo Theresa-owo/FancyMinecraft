@@ -41,6 +41,7 @@ enum class UiIcon {
 	CLOUD,
 	ACCESSIBILITY,
 	POWER,
+	ARROW_LEFT,
 }
 
 object UiIcons {
@@ -261,12 +262,19 @@ object UiIcons {
 			val stem = sdSegment(x, y, 0f, -0.66f, 0f, -0.12f, 0.096f)
 			min(openRing, stem)
 		}
+		UiIcon.ARROW_LEFT -> {
+			// 精致简洁的水平返回箭头（用于面包屑顶栏返回上级页面）
+			val shaft = sdSegment(x, y, -0.44f, 0f, 0.50f, 0f, 0.088f)
+			val upper = sdSegment(x, y, -0.44f, 0f, -0.02f, -0.42f, 0.088f)
+			val lower = sdSegment(x, y, -0.44f, 0f, -0.02f, 0.42f, 0.088f)
+			min(shaft, min(upper, lower))
+		}
 	}
 
 	fun drawFallbackGeometry(r: UiRenderer, icon: UiIcon, cx: Float, cy: Float, size: Float, color: Int) {
 		val radius = (size * 0.36f).coerceAtLeast(1.5f)
 		when (icon) {
-			UiIcon.CHEVRON_RIGHT, UiIcon.CHECK, UiIcon.CLOSE_X, UiIcon.CHEVRON_UP_DOWN ->
+			UiIcon.CHEVRON_RIGHT, UiIcon.CHECK, UiIcon.CLOSE_X, UiIcon.CHEVRON_UP_DOWN, UiIcon.ARROW_LEFT ->
 				r.drawCircle(cx, cy, radius * 0.55f, color)
 			UiIcon.SEARCH, UiIcon.SETTINGS, UiIcon.LANGUAGE ->
 				r.drawRing(cx, cy, radius, color)

@@ -29,6 +29,23 @@ interface FeatureHost {
 	/** 跳转至指定 ID 的子功能详情页。 */
 	fun navigateToFeature(featureId: String)
 
+	/** 跳转至指定子功能的任意深度子页面路径（支持全局搜索一步直达三级/多级页面）。 */
+	fun navigateToFeaturePage(featureId: String, pagePath: List<String>) {
+		navigateToFeature(featureId)
+		for (segment in pagePath) {
+			pushSubPage(segment)
+		}
+	}
+
+	/** 在当前功能/页面下级钻入指定 ID 的子页面（支持二级、三级及更深层级）。 */
+	fun pushSubPage(pageId: String) {}
+
+	/** 返回上一级页面；若已在当前领域顶层则忽略。 */
+	fun popPage() {}
+
+	/** 返回当前所属一级领域顶层。 */
+	fun popToRoot() {}
+
 	/** 跳转至底部「个性化」设置页。 */
 	fun navigateToPersonalization()
 }

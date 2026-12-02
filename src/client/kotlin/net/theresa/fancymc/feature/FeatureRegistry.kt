@@ -30,6 +30,16 @@ object FeatureRegistry {
 	fun groupedByCategory(): Map<FeatureCategory, List<FancyFeature>> =
 		all().groupBy { it.meta.category }
 
+	/** 返回当前至少包含 1 个已注册功能的一级领域分类列表（空分类自动隐藏）。 */
+	fun activeCategories(): List<FeatureCategory> =
+		FeatureCategory.entries
+			.sortedBy { it.order }
+			.filter { cat -> features.any { it.meta.category == cat } }
+
+	/** 返回归属于指定一级领域的全部已注册子功能（按模块权重稳定排序）。 */
+	fun byCategory(category: FeatureCategory): List<FancyFeature> =
+		all().filter { it.meta.category == category }
+
 	/** 返回当前处于启用状态且声明了 HUD 图层的全部子功能图层。 */
 	fun activeHudLayers(): List<FeatureHudLayer> =
 		all().mapNotNull { feature ->

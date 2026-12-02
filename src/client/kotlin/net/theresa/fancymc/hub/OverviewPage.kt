@@ -304,4 +304,24 @@ object OverviewPage {
 			root.add(gridSection)
 		}
 	}
+
+	/** 构建单个一级领域的图标网格视图（供左侧领域导航点击展示）。 */
+	fun buildCategory(root: UiBuilder, category: net.theresa.fancymc.feature.FeatureCategory, host: FeatureHost) {
+		val list = FeatureRegistry.byCategory(category)
+		if (list.isEmpty()) {
+			root.section(header = I18n.tr("fancyminecraft.overview.empty_header")) {
+				text(I18n.tr("fancyminecraft.overview.empty_desc"), muted = true)
+			}
+			return
+		}
+		val enabledCount = list.count { it.enabled }
+		val gridSection = FeatureCategoryGrid(
+			header = I18n.tr(category.labelKey),
+			subtitle = I18n.tr("fancyminecraft.overview.status_footer", enabledCount, list.size),
+		)
+		for (feature in list) {
+			gridSection.addTile(FeatureOverviewTile(feature, host))
+		}
+		root.add(gridSection)
+	}
 }
