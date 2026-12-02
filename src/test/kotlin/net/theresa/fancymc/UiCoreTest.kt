@@ -38,6 +38,12 @@ import net.theresa.fancymc.feature.FeatureRegistry
 import net.theresa.fancymc.feature.font.NativeFontConfigCodec
 import net.theresa.fancymc.feature.font.NativeFontFeature
 import net.theresa.fancymc.feature.font.NativeFontSettings
+import net.theresa.fancymc.feature.gui.TitleScreenLayout
+import net.theresa.fancymc.feature.gui.VanillaGuiConfig
+import net.theresa.fancymc.feature.gui.VanillaGuiFeature
+import net.theresa.fancymc.feature.gui.VanillaGuiSettings
+import net.theresa.fancymc.ui.GuiTakeoverRouter
+import net.theresa.fancymc.ui.ScreenAdapter
 import net.theresa.fancymc.font.GlyphAlphaProcessor
 import net.theresa.fancymc.font.HdAtlasPage
 import net.theresa.fancymc.font.HdFontConfig
@@ -172,7 +178,7 @@ class UiCoreTest {
 
 	@Test
 	fun allSdfIconsEvaluateFiniteDistances() {
-		assertEquals(20, UiIcon.entries.size)
+		assertEquals(25, UiIcon.entries.size)
 		for (icon in UiIcon.entries) {
 			assertTrue(UiIcons.sampleSignedDistance(icon, 0f, 0f).isFinite())
 			assertTrue(UiIcons.sampleSignedDistance(icon, 0.9f, 0.9f).isFinite())
@@ -586,6 +592,94 @@ class UiCoreTest {
 			FeatureRegistry.unregister(dummyFeature.meta.id)
 		}
 		assertFalse(FeatureRegistry.activeHudLayers().any { it.id == dummyHud.id })
+	}
+
+	@Test
+	fun vanillaGuiFeatureRouterAndTitleScreenLayoutWorkAcrossAllResolutions() {
+		FeatureBootstrap.ensureRegistered()
+		assertNotNull(FeatureRegistry.findById(VanillaGuiFeature.ID))
+
+		val ctx = testContext(recordingRenderer())
+		var toastCount = 0
+		val host = testFeatureHost(ctx, onNotify = { _, _, _ -> toastCount++ })
+
+		// 1. 界面子功能详情页零副作用构建 2 个分组，且总览网格自动呈现字体 + 界面双磁贴
+		val guiCol = Column(gap = UiTokens.SECTION_GAP)
+		VanillaGuiFeature.buildSettings(UiBuilder(guiCol), host)
+		assertEquals(0, toastCount)
+		assertEquals(2, guiCol.children.size, "界面接管详情页应包含 2 个结构化分组（界面总控 / 标题屏幕）")
+
+		val overviewCol = Column(gap = UiTokens.SECTION_GAP)
+		OverviewPage.build(UiBuilder(overviewCol), host)
+		val visualGrid = overviewCol.children.first() as FeatureCategoryGrid
+		val tiles = (visualGrid.children.first() as ContainerNode).children
+		assertTrue(tiles.size >= 2, "总览网格应自动包含字体与界面两枚图标磁贴: ${tiles.size}")
+
+		// 2. 配置编解码往返一致
+		val gson = Gson()
+		val prevSnapshot = VanillaGuiConfig.snapshot()
+		try {
+			val custom = VanillaGuiSettings(
+				enabled = true,
+				replaceTitleScreen = false,
+				titleShowVanillaLogo = false,
+				titleShowSplash = false,
+				titleShowRealms = false,
+				titleShowFpsBadge = false,
+			)
+			VanillaGuiConfig.decodeAndApply(gson.toJsonTree(custom), gson)
+			assertFalse(VanillaGuiFeature.shouldReplaceTitleScreen())
+			assertFalse(VanillaGuiConfig.titleShowVanillaLogo)
+			assertFalse(VanillaGuiConfig.titleShowRealms)
+
+			VanillaGuiConfig.resetToDefaults()
+			assertTrue(VanillaGuiFeature.shouldReplaceTitleScreen())
+			assertTrue(VanillaGuiConfig.titleShowVanillaLogo)
+			assertTrue(VanillaGuiConfig.titleShowRealms)
+		} finally {
+			VanillaGuiConfig.apply(prevSnapshot)
+		}
+
+		// 3. 路由网关支持总开关透传、Bypass 绕过与适配器匹配
+		val dummyAdapter = object : ScreenAdapter {
+			override val id: String = "test_adapter"
+			override fun matches(screen: net.minecraft.client.gui.screens.Screen): Boolean = false
+			override fun createReplacement(original: net.minecraft.client.gui.screens.Screen): net.minecraft.client.gui.screens.Screen = original
+		}
+		try {
+			GuiTakeoverRouter.register(dummyAdapter)
+			assertTrue(GuiTakeoverRouter.registeredAdapters().any { it.id == dummyAdapter.id })
+			assertNull(GuiTakeoverRouter.intercept(null))
+			assertEquals("bypass_ok", GuiTakeoverRouter.runBypassed { "bypass_ok" })
+		} finally {
+			GuiTakeoverRouter.unregister(dummyAdapter.id)
+		}
+
+		// 4. 标题屏幕布局在常规屏与矮屏、经典 Logo 与极简标头、有无 Realms 下均零重叠且工具图标严格等边正方形
+		for ((w, h) in listOf(1600 to 900, 1280 to 720, 854 to 480, 640 to 360, 480 to 290)) {
+			for (showLogo in listOf(true, false)) {
+				for (showRealms in listOf(true, false)) {
+					val tl = TitleScreenLayout.compute(w, h, showLogo, showRealms)
+					assertEquals(if (showRealms) 3 else 2, tl.primaryRects.size)
+					assertTrue(tl.panelRect.x >= 0f && tl.panelRect.right <= w + 1f)
+					assertTrue(tl.panelRect.y >= 0f && tl.panelRect.bottom <= h + 1f)
+					for (i in 0 until tl.primaryRects.lastIndex) {
+						assertTrue(tl.primaryRects[i].bottom <= tl.primaryRects[i + 1].y + 0.5f)
+					}
+					assertTrue(tl.primaryRects.last().bottom <= tl.dividerY + 0.5f)
+					assertTrue(tl.dividerY <= tl.optionsRect.y + 0.5f)
+					assertTrue(tl.optionsRect.right <= tl.managerRect.x + 0.5f)
+					assertTrue(tl.optionsRect.bottom <= tl.toolbarDividerY + 0.5f)
+					assertTrue(tl.toolbarDividerY <= tl.languageRect.y + 0.5f)
+					assertEquals(tl.languageRect.width, tl.languageRect.height, 0.5f)
+					assertEquals(tl.accessibilityRect.width, tl.accessibilityRect.height, 0.5f)
+					assertTrue(tl.languageRect.right <= tl.accessibilityRect.x + 0.5f)
+					assertTrue(tl.accessibilityRect.right <= tl.themeRect.x + 0.5f)
+					assertTrue(tl.themeRect.right <= tl.quitRect.x + 0.5f)
+					assertTrue(tl.quitRect.right <= tl.panelRect.right + 0.5f)
+				}
+			}
+		}
 	}
 
 	@Test
