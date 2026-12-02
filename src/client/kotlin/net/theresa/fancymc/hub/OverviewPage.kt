@@ -104,25 +104,33 @@ class FeatureOverviewRow(
 		r.drawSquircleRect(badgeX, badgeY, badgeSize, badgeSize, t.controlRadius, badgeBg)
 		r.drawIcon(feature.meta.icon, badgeX + badgeSize * 0.5f, badgeY + badgeSize * 0.5f, UiTokens.ICON_MD, badgeIconCol)
 
-		// 2. 右侧开关与导航箭头
+		// 2. 右侧开关与导航箭头（与 FancySwitch 100% 同源：使用主题强调色 t.accent + drawInsetWell 凹陷槽）
 		val rightControlEdge = if (feature.meta.supportsToggle) {
 			val track = switchTrackRect()
 			val trackRad = track.height * 0.5f
-			val offTrack = if (t.lightTheme) t.controlHoverBg else t.controlBg
-			val trackCol = ColorUtil.lerp(offTrack, t.switchOn, swP)
-			r.drawRoundedRect(track.x, track.y, track.width, track.height, trackRad, trackCol)
-			if (swP < 0.96f) {
-				val rim = if (t.lightTheme) t.borderStrong else t.border
-				r.drawRoundedBorder(track.x, track.y, track.width, track.height, trackRad, UiTokens.BORDER_HAIRLINE, ColorUtil.multiplyAlpha(rim, 1f - swP * 0.85f))
-			}
-			val knobPad = 1.75f
+			val offTrack = ColorUtil.mix(t.controlBg, t.controlHoverBg, swHp * 0.7f)
+			val onTrack = ColorUtil.mix(t.accent, ColorUtil.mix(t.accent, 0xFFFFFFFF.toInt(), 0.14f), swHp * 0.55f)
+			val trackCol = ColorUtil.mix(offTrack, onTrack, swP)
+			UiTokens.drawInsetWell(
+				r = r,
+				x = track.x,
+				y = track.y,
+				w = track.width,
+				h = track.height,
+				radius = trackRad,
+				fillArgb = trackCol,
+				borderArgb = if (swP < 0.96f) ColorUtil.multiplyAlpha(t.border, 1f - swP) else 0,
+				theme = t,
+				alphaMul = 1f - swP,
+				snapPixels = false,
+			)
+			val knobPad = 1.6f
 			val knobR = (track.height - knobPad * 2f) * 0.5f
 			val travel = track.width - knobPad * 2f - knobR * 2f
 			val knobCx = track.x + knobPad + knobR + travel * swP
 			val knobCy = track.centerY
 			r.drawShadow(knobCx - knobR, knobCy - knobR + 0.5f, knobR * 2f, knobR * 2f, knobR, 1.3f, ColorUtil.withAlpha(t.shadow, if (t.lightTheme) 36 else 58))
-			val knobFill = if (swHp > 0.05f) ColorUtil.mix(0xFFFFFFFF.toInt(), t.accent, swHp * 0.08f) else 0xFFFFFFFF.toInt()
-			r.drawCircle(knobCx, knobCy, knobR, knobFill)
+			r.drawCircle(knobCx, knobCy, knobR, 0xFFFFFFFF.toInt())
 			track.x - 10f
 		} else {
 			bounds.right - 18f

@@ -44,40 +44,44 @@ class FontPreviewPanel : UiNode() {
 		r.drawSquircleRect(leftCard.x, leftCard.y, leftCard.width, leftCard.height, t.surfaceRadius, LIGHT_CARD_BG)
 		r.drawSquircleBorder(leftCard.x, leftCard.y, leftCard.width, leftCard.height, t.surfaceRadius, 0.6f, LIGHT_CARD_BORDER)
 
+		r.pushScissor(leftCard)
 		var ly = leftCard.y + 8f
 		val lx = leftCard.x + 11f
 		val lw = leftCard.width - 22f
 		r.drawStyledText(I18n.tr("fancyminecraft.feature.native_font.preview.light_tag"), lx, ly, TextStyle.CAPTION, LIGHT_ACCENT)
 		ly += 13f
-		r.drawStyledText(ctx.ellipsize(I18n.tr("fancyminecraft.feature.native_font.preview.sample_large"), lw), lx, ly, TextStyle.LARGE_TITLE, LIGHT_TEXT_PRIMARY)
+		drawFitLine(ctx, I18n.tr("fancyminecraft.feature.native_font.preview.sample_large"), lx, ly, lw, TextStyle.LARGE_TITLE, LIGHT_TEXT_PRIMARY)
 		ly += 21f
-		r.drawStyledText(ctx.ellipsize(I18n.tr("fancyminecraft.feature.native_font.preview.sample_title"), lw), lx, ly, TextStyle.TITLE, LIGHT_TEXT_HEADLINE)
+		drawFitLine(ctx, I18n.tr("fancyminecraft.feature.native_font.preview.sample_title"), lx, ly, lw, TextStyle.TITLE, LIGHT_TEXT_HEADLINE)
 		ly += 17f
-		r.drawStyledText(ctx.ellipsize(I18n.tr("fancyminecraft.feature.native_font.preview.sample_headline"), lw), lx, ly, TextStyle.HEADLINE, LIGHT_TEXT_STRONG)
+		drawFitLine(ctx, I18n.tr("fancyminecraft.feature.native_font.preview.sample_headline"), lx, ly, lw, TextStyle.HEADLINE, LIGHT_TEXT_STRONG)
 		ly += 15f
-		r.drawStyledText(ctx.ellipsize(I18n.tr("fancyminecraft.feature.native_font.preview.sample_body"), lw), lx, ly, TextStyle.BODY, LIGHT_TEXT_SECONDARY)
+		drawFitLine(ctx, I18n.tr("fancyminecraft.feature.native_font.preview.sample_body"), lx, ly, lw, TextStyle.BODY, LIGHT_TEXT_SECONDARY)
 		ly += 14f
-		r.drawStyledText(ctx.ellipsize(I18n.tr("fancyminecraft.feature.native_font.preview.sample_caption"), lw), lx, ly, TextStyle.CAPTION, LIGHT_TEXT_MUTED)
+		drawFitLine(ctx, I18n.tr("fancyminecraft.feature.native_font.preview.sample_caption"), lx, ly, lw, TextStyle.CAPTION, LIGHT_TEXT_MUTED)
+		r.popScissor()
 
 		// 上右：深色 Slate-900 对比卡片
 		r.drawSquircleRect(rightCard.x, rightCard.y, rightCard.width, rightCard.height, t.surfaceRadius, DARK_CARD_BG)
 		r.drawSquircleBorder(rightCard.x, rightCard.y, rightCard.width, rightCard.height, t.surfaceRadius, 0.6f, DARK_CARD_BORDER)
 
+		r.pushScissor(rightCard)
 		var ry = rightCard.y + 8f
 		val rx = rightCard.x + 11f
 		val rw = rightCard.width - 22f
 		r.drawStyledText(I18n.tr("fancyminecraft.feature.native_font.preview.dark_tag"), rx, ry, TextStyle.CAPTION, DARK_ACCENT)
 		ry += 13f
-		r.drawStyledText(ctx.ellipsize(I18n.tr("fancyminecraft.feature.native_font.preview.dark_large"), rw), rx, ry, TextStyle.LARGE_TITLE, DARK_TEXT_PRIMARY)
+		drawFitLine(ctx, I18n.tr("fancyminecraft.feature.native_font.preview.dark_large"), rx, ry, rw, TextStyle.LARGE_TITLE, DARK_TEXT_PRIMARY)
 		ry += 21f
-		r.drawStyledText(ctx.ellipsize(I18n.tr("fancyminecraft.feature.native_font.preview.dark_title"), rw), rx, ry, TextStyle.TITLE, DARK_TEXT_HEADLINE)
+		drawFitLine(ctx, I18n.tr("fancyminecraft.feature.native_font.preview.dark_title"), rx, ry, rw, TextStyle.TITLE, DARK_TEXT_HEADLINE)
 		ry += 17f
-		r.drawStyledText(ctx.ellipsize(I18n.tr("fancyminecraft.feature.native_font.preview.dark_headline"), rw), rx, ry, TextStyle.HEADLINE, DARK_TEXT_STRONG)
+		drawFitLine(ctx, I18n.tr("fancyminecraft.feature.native_font.preview.dark_headline"), rx, ry, rw, TextStyle.HEADLINE, DARK_TEXT_STRONG)
 		ry += 15f
 		val darkBody = I18n.tr("fancyminecraft.feature.native_font.preview.dark_body", stats.rasterPixelSize, stats.guiScale)
-		r.drawStyledText(ctx.ellipsize(darkBody, rw), rx, ry, TextStyle.BODY, DARK_TEXT_SECONDARY)
+		drawFitLine(ctx, darkBody, rx, ry, rw, TextStyle.BODY, DARK_TEXT_SECONDARY)
 		ry += 14f
-		r.drawStyledText(ctx.ellipsize(I18n.tr("fancyminecraft.feature.native_font.preview.dark_caption"), rw), rx, ry, TextStyle.CAPTION, DARK_TEXT_MUTED)
+		drawFitLine(ctx, I18n.tr("fancyminecraft.feature.native_font.preview.dark_caption"), rx, ry, rw, TextStyle.CAPTION, DARK_TEXT_MUTED)
+		r.popScissor()
 
 		// 下半区：2×3 无框柔和色块运行指标
 		val gridY = bounds.y + cardH + 8f
@@ -148,6 +152,19 @@ class FontPreviewPanel : UiNode() {
 			r.drawStyledText(ctx.ellipsize(m.second, mw), mx + pad, my + 18.5f, TextStyle.HEADLINE, valCol)
 			r.drawStyledText(ctx.ellipsize(m.third, mw), mx + pad, my + 34.5f, TextStyle.CAPTION, t.textMuted)
 		}
+	}
+
+	private fun drawFitLine(
+		ctx: UiContext,
+		text: String,
+		x: Float,
+		y: Float,
+		maxWidth: Float,
+		style: TextStyle,
+		argb: Int,
+	) {
+		val scaledWidth = (maxWidth * (TextStyle.BODY.ptScale / style.ptScale)).coerceAtLeast(16f)
+		ctx.renderer.drawStyledText(ctx.ellipsize(text, scaledWidth), x, y, style, argb)
 	}
 
 	private companion object {
