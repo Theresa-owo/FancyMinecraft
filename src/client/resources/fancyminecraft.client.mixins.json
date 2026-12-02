@@ -1,0 +1,19 @@
+{
+  "required": true,
+  "package": "net.theresa.fancymc.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "TitleScreenMixin",
+    "FontManagerCachedProviderMixin",
+    "FontManagerLifecycleMixin",
+    "FontPreparedTextBuilderMixin",
+    "GlyphRenderStateMixin",
+    "OptionsBlurMixin",
+    "PostChainMixin",
+    "GameRendererMixin",
+    "FramerateLimitTrackerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

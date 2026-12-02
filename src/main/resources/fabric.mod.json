@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "fancyminecraft",
+  "version": "${version}",
+  "name": "FancyMinecraft",
+  "description": "面向 Minecraft 26.3 Fabric 的现代化 UI 渲染引擎与组件库演示模组（Kotlin 实现）。",
+  "authors": [
+    "Theresa"
+  ],
+  "license": "MIT",
+  "icon": "assets/fancyminecraft/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      {
+        "adapter": "kotlin",
+        "value": "net.theresa.fancymc.FancyMinecraftClient"
+      }
+    ]
+  },
+  "mixins": [
+    {
+      "config": "fancyminecraft.client.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*",
+    "fabric-language-kotlin": ">=1.14.2+kotlin.2.4.21"
+  }
+}

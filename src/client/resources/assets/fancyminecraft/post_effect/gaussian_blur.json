@@ -1,0 +1,84 @@
+{
+    "targets": {
+        "fancyminecraft:half": {
+            "width": 2,
+            "height": 2
+        },
+        "fancyminecraft:quarter_a": {
+            "width": 4,
+            "height": 4
+        },
+        "fancyminecraft:quarter_b": {
+            "width": 4,
+            "height": 4
+        }
+    },
+    "passes": [
+        {
+            "vertex_shader": "minecraft:core/screenquad",
+            "fragment_shader": "fancyminecraft:post/kawase_down",
+            "inputs": [
+                {
+                    "sampler_name": "In",
+                    "target": "minecraft:main",
+                    "bilinear": true
+                }
+            ],
+            "output": "fancyminecraft:half"
+        },
+        {
+            "vertex_shader": "minecraft:core/screenquad",
+            "fragment_shader": "fancyminecraft:post/gaussian_sep",
+            "inputs": [
+                {
+                    "sampler_name": "In",
+                    "target": "fancyminecraft:half",
+                    "bilinear": true
+                }
+            ],
+            "output": "fancyminecraft:quarter_a",
+            "uniforms": {
+                "BlurConfig": [
+                    {
+                        "name": "BlurDir",
+                        "type": "vec2",
+                        "value": [ 1.0, 0.0 ]
+                    }
+                ]
+            }
+        },
+        {
+            "vertex_shader": "minecraft:core/screenquad",
+            "fragment_shader": "fancyminecraft:post/gaussian_sep",
+            "inputs": [
+                {
+                    "sampler_name": "In",
+                    "target": "fancyminecraft:quarter_a",
+                    "bilinear": true
+                }
+            ],
+            "output": "fancyminecraft:quarter_b",
+            "uniforms": {
+                "BlurConfig": [
+                    {
+                        "name": "BlurDir",
+                        "type": "vec2",
+                        "value": [ 0.0, 1.0 ]
+                    }
+                ]
+            }
+        },
+        {
+            "vertex_shader": "minecraft:core/screenquad",
+            "fragment_shader": "fancyminecraft:post/kawase_up",
+            "inputs": [
+                {
+                    "sampler_name": "In",
+                    "target": "fancyminecraft:quarter_b",
+                    "bilinear": true
+                }
+            ],
+            "output": "fancyminecraft:backdrop"
+        }
+    ]
+}

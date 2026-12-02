@@ -1,0 +1,251 @@
+package net.theresa.fancymc.render
+
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * 现代桌面解析式有符号距离场（SDF）矢量图标集。
+ *
+ * 所有 20 枚图标均作为 `64×64` 4x SSAA 图块直接烘焙进单张 [UiMegaAtlas]，
+ * 零动态小圆点、零多纹理切换、单次合批渲染。
+ */
+enum class UiIcon {
+	APPEARANCE,
+	SETTINGS,
+	LANGUAGE,
+	FONT,
+	COMPONENTS,
+	RULER,
+	SLIDERS,
+	WIDGET,
+	ALERT,
+	SHEET,
+	CHECK,
+	BELL,
+	INFO,
+	SPARKLE,
+	PALETTE,
+	FOLDER,
+	CHEVRON_RIGHT,
+	CHEVRON_UP_DOWN,
+	CLOSE_X,
+	SEARCH,
+}
+
+object UiIcons {
+	fun drawIconBadge(
+		r: UiRenderer,
+		x: Float,
+		y: Float,
+		size: Float,
+		bgColor: Int,
+		icon: UiIcon,
+		fgColor: Int = 0xFFFFFFFF.toInt(),
+	) {
+		val rad = size * 0.25f
+		if (ColorUtil.alpha(bgColor) > 0) {
+			r.drawSquircleRect(x, y, size, size, rad, bgColor)
+		}
+		drawIcon(r, icon, x + size * 0.5f, y + size * 0.5f, size * 0.64f, fgColor)
+	}
+
+	fun drawIcon(r: UiRenderer, icon: UiIcon, cx: Float, cy: Float, size: Float, color: Int) =
+		r.drawIcon(icon, cx, cy, size, color)
+
+	fun drawCheckmark(r: UiRenderer, cx: Float, cy: Float, size: Float, color: Int) =
+		drawIcon(r, UiIcon.CHECK, cx, cy, size * 1.15f, color)
+
+	fun drawChevronRight(r: UiRenderer, cx: Float, cy: Float, size: Float, color: Int) =
+		drawIcon(r, UiIcon.CHEVRON_RIGHT, cx, cy, size * 1.15f, color)
+
+	fun drawUpDownChevrons(r: UiRenderer, cx: Float, cy: Float, color: Int) =
+		drawIcon(r, UiIcon.CHEVRON_UP_DOWN, cx, cy, 10f, color)
+
+	fun drawCloseX(r: UiRenderer, cx: Float, cy: Float, halfSpan: Float, color: Int, thickness: Float = 1.25f) =
+		drawIcon(r, UiIcon.CLOSE_X, cx, cy, max(halfSpan * 2.75f, thickness * 5.5f), color)
+
+	fun drawSearchGlass(r: UiRenderer, cx: Float, cy: Float, color: Int) =
+		drawIcon(r, UiIcon.SEARCH, cx, cy, 11.5f, color)
+
+	/**
+	 * 在归一化坐标系 `[-1, 1]^2` 上评估解析 SDF（实体内部 < 0，外部留白 > 0）。
+	 */
+	fun sampleSignedDistance(icon: UiIcon, x: Float, y: Float): Float = when (icon) {
+		// 统一现代桌面线性图标族：相同光学边界 (±0.72) 与均衡描边线宽 (~0.088~0.105)
+		UiIcon.APPEARANCE -> {
+			var d = abs(hypot(x, y) - 0.31f) - 0.084f
+			for (i in 0 until 8) {
+				val a = i * (PI * 0.25)
+				val ca = cos(a).toFloat()
+				val sa = sin(a).toFloat()
+				d = min(d, sdSegment(x, y, ca * 0.55f, sa * 0.55f, ca * 0.72f, sa * 0.72f, 0.072f))
+			}
+			d
+		}
+		UiIcon.SETTINGS -> {
+			val outerRing = abs(hypot(x, y) - 0.44f) - 0.092f
+			var teeth = 10f
+			for (i in 0 until 6) {
+				val a = i * (PI / 3.0)
+				val ca = cos(a).toFloat()
+				val sa = sin(a).toFloat()
+				teeth = min(teeth, sdSegment(x, y, ca * 0.50f, sa * 0.50f, ca * 0.71f, sa * 0.71f, 0.088f))
+			}
+			max(min(outerRing, teeth), -sdCircle(x, y, 0.26f))
+		}
+		UiIcon.LANGUAGE -> {
+			val ring = abs(hypot(x, y) - 0.66f) - 0.075f
+			val equator = sdSegment(x, y, -0.66f, 0f, 0.66f, 0f, 0.062f)
+			val meridianAxis = sdSegment(x, y, 0f, -0.66f, 0f, 0.66f, 0.062f)
+			val meridianArc = abs(hypot(x * 1.90f, y) - 0.66f) - 0.062f
+			min(min(ring, equator), min(meridianAxis, meridianArc))
+		}
+		UiIcon.FONT -> {
+			val left = sdSegment(x, y, 0f, -0.64f, -0.58f, 0.64f, 0.098f)
+			val right = sdSegment(x, y, 0f, -0.64f, 0.58f, 0.64f, 0.098f)
+			val cross = sdSegment(x, y, -0.36f, 0.22f, 0.36f, 0.22f, 0.090f)
+			min(min(left, right), cross)
+		}
+		UiIcon.COMPONENTS -> {
+			val q1 = abs(sdRoundedBox(x + 0.38f, y + 0.38f, 0.24f, 0.24f, 0.08f)) - 0.074f
+			val q2 = abs(sdRoundedBox(x - 0.38f, y + 0.38f, 0.24f, 0.24f, 0.08f)) - 0.074f
+			val q3 = abs(sdRoundedBox(x + 0.38f, y - 0.38f, 0.24f, 0.24f, 0.08f)) - 0.074f
+			val q4 = abs(sdRoundedBox(x - 0.38f, y - 0.38f, 0.24f, 0.24f, 0.08f)) - 0.074f
+			min(min(q1, q2), min(q3, q4))
+		}
+		UiIcon.RULER -> {
+			// 设计规范标尺与基准框图标：圆角外框 + 顶部三枚精密标尺刻度线 + 内部分隔基准线
+			val frame = abs(sdRoundedBox(x, y, 0.66f, 0.62f, 0.14f)) - 0.076f
+			val t1 = sdSegment(x, y, -0.32f, -0.60f, -0.32f, -0.30f, 0.068f)
+			val t2 = sdSegment(x, y, 0f, -0.60f, 0f, -0.20f, 0.068f)
+			val t3 = sdSegment(x, y, 0.32f, -0.60f, 0.32f, -0.30f, 0.068f)
+			val baseLine = sdSegment(x, y, -0.40f, 0.22f, 0.40f, 0.22f, 0.068f)
+			min(min(frame, baseLine), min(min(t1, t2), t3))
+		}
+		UiIcon.SLIDERS -> {
+			val r1 = sdSegment(x, y, -0.68f, -0.46f, 0.68f, -0.46f, 0.066f)
+			val r2 = sdSegment(x, y, -0.68f, 0f, 0.68f, 0f, 0.066f)
+			val r3 = sdSegment(x, y, -0.68f, 0.46f, 0.68f, 0.46f, 0.066f)
+			val k1 = sdCircle(x + 0.30f, y + 0.46f, 0.145f)
+			val k2 = sdCircle(x - 0.32f, y, 0.145f)
+			val k3 = sdCircle(x + 0.10f, y - 0.46f, 0.145f)
+			min(min(min(r1, r2), r3), min(min(k1, k2), k3))
+		}
+		UiIcon.WIDGET -> {
+			val frame = abs(sdRoundedBox(x, y, 0.66f, 0.60f, 0.14f)) - 0.078f
+			val hBar = sdSegment(x, y, -0.64f, -0.06f, 0.64f, -0.06f, 0.072f)
+			val vBar = sdSegment(x, y, 0f, -0.06f, 0f, 0.58f, 0.072f)
+			min(frame, min(hBar, vBar))
+		}
+		UiIcon.ALERT -> {
+			val stem = sdSegment(x, y, 0f, -0.66f, 0f, 0.18f, 0.11f)
+			val dot = sdCircle(x, y - 0.56f, 0.125f)
+			min(stem, dot)
+		}
+		UiIcon.SHEET -> {
+			val body = sdRoundedBox(x, y + 0.20f, 0.72f, 0.44f, 0.13f)
+			val cancel = sdRoundedBox(x, y - 0.54f, 0.72f, 0.19f, 0.11f)
+			min(body, cancel)
+		}
+		UiIcon.CHECK -> {
+			val s1 = sdSegment(x, y, -0.56f, 0.04f, -0.14f, 0.48f, 0.135f)
+			val s2 = sdSegment(x, y, -0.14f, 0.48f, 0.60f, -0.44f, 0.135f)
+			min(s1, s2)
+		}
+		UiIcon.BELL -> {
+			val dome = sdCircle(x, y + 0.18f, 0.44f)
+			val skirt = sdRoundedBox(x, y - 0.14f, 0.44f, 0.34f, 0.08f)
+			val rim = sdRoundedBox(x, y - 0.38f, 0.72f, 0.11f, 0.055f)
+			val clapper = sdCircle(x, y - 0.62f, 0.135f)
+			min(min(dome, skirt), min(rim, clapper))
+		}
+		UiIcon.INFO -> {
+			val dot = sdCircle(x, y + 0.52f, 0.125f)
+			val stem = sdSegment(x, y, 0f, -0.14f, 0f, 0.64f, 0.11f)
+			min(dot, stem)
+		}
+		UiIcon.SPARKLE -> {
+			val ax = abs(x)
+			val ay = abs(y)
+			val rootSum = sqrt(ax + 1e-4f) + sqrt(ay + 1e-4f)
+			val star = (rootSum * rootSum - 0.90f) * 0.42f
+			val miniDot = sdCircle(x - 0.56f, y + 0.54f, 0.13f)
+			min(star, miniDot)
+		}
+		UiIcon.PALETTE -> {
+			val base = sdCircle(x, y, 0.72f)
+			val thumbHole = sdCircle(x - 0.34f, y - 0.30f, 0.17f)
+			val d1 = sdCircle(x + 0.34f, y + 0.16f, 0.10f)
+			val d2 = sdCircle(x + 0.02f, y + 0.38f, 0.10f)
+			val d3 = sdCircle(x - 0.32f, y + 0.24f, 0.10f)
+			max(max(max(base, -thumbHole), -d1), max(-d2, -d3))
+		}
+		UiIcon.FOLDER -> {
+			val tab = sdRoundedBox(x + 0.34f, y + 0.42f, 0.36f, 0.18f, 0.08f)
+			val body = sdRoundedBox(x, y - 0.10f, 0.74f, 0.48f, 0.12f)
+			min(tab, body)
+		}
+		UiIcon.CHEVRON_RIGHT -> {
+			val top = sdSegment(x, y, -0.24f, -0.50f, 0.28f, 0f, 0.105f)
+			val bot = sdSegment(x, y, 0.28f, 0f, -0.24f, 0.50f, 0.105f)
+			min(top, bot)
+		}
+		UiIcon.CHEVRON_UP_DOWN -> {
+			val upL = sdSegment(x, y, -0.34f, -0.22f, 0f, -0.58f, 0.095f)
+			val upR = sdSegment(x, y, 0f, -0.58f, 0.34f, -0.22f, 0.095f)
+			val dnL = sdSegment(x, y, -0.34f, 0.22f, 0f, 0.58f, 0.095f)
+			val dnR = sdSegment(x, y, 0f, 0.58f, 0.34f, 0.22f, 0.095f)
+			min(min(upL, upR), min(dnL, dnR))
+		}
+		UiIcon.CLOSE_X -> {
+			val d1 = sdSegment(x, y, -0.44f, -0.44f, 0.44f, 0.44f, 0.105f)
+			val d2 = sdSegment(x, y, 0.44f, -0.44f, -0.44f, 0.44f, 0.105f)
+			min(d1, d2)
+		}
+		UiIcon.SEARCH -> {
+			val lens = abs(hypot(x + 0.13f, y + 0.13f) - 0.48f) - 0.095f
+			val handle = sdSegment(x, y, 0.24f, 0.24f, 0.64f, 0.64f, 0.10f)
+			min(lens, handle)
+		}
+	}
+
+	fun drawFallbackGeometry(r: UiRenderer, icon: UiIcon, cx: Float, cy: Float, size: Float, color: Int) {
+		val radius = (size * 0.36f).coerceAtLeast(1.5f)
+		when (icon) {
+			UiIcon.CHEVRON_RIGHT, UiIcon.CHECK, UiIcon.CLOSE_X, UiIcon.CHEVRON_UP_DOWN ->
+				r.drawCircle(cx, cy, radius * 0.55f, color)
+			UiIcon.SEARCH, UiIcon.SETTINGS, UiIcon.LANGUAGE ->
+				r.drawRing(cx, cy, radius, color)
+			else -> r.drawRoundedRect(cx - radius, cy - radius, radius * 2f, radius * 2f, radius * 0.45f, color)
+		}
+	}
+
+	private fun sdCircle(x: Float, y: Float, r: Float): Float = hypot(x, y) - r
+
+	private fun sdRoundedBox(x: Float, y: Float, halfW: Float, halfH: Float, r: Float): Float {
+		val qx = abs(x) - (halfW - r)
+		val qy = abs(y) - (halfH - r)
+		return hypot(max(qx, 0f), max(qy, 0f)) + min(max(qx, qy), 0f) - r
+	}
+
+	private fun sdSegment(
+		px: Float, py: Float,
+		ax: Float, ay: Float,
+		bx: Float, by: Float,
+		r: Float,
+	): Float {
+		val pax = px - ax
+		val pay = py - ay
+		val bax = bx - ax
+		val bay = by - ay
+		val lenSq = bax * bax + bay * bay
+		val h = if (lenSq <= 1e-6f) 0f else ((pax * bax + pay * bay) / lenSq).coerceIn(0f, 1f)
+		return hypot(pax - bax * h, pay - bay * h) - r
+	}
+}

@@ -1,0 +1,32 @@
+# Gradle & Kotlin caches / build outputs
+.gradle/
+.kotlin/
+build/
+out/
+
+# Minecraft runtime & logs
+run/
+logs/
+*.log
+hs_err_pid*.log
+replay_pid*.log
+*.hprof
+
+# IDE & editor files
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+
+# OS & temporary artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.bak
+*.swp
+*~
