@@ -20,12 +20,12 @@ import kotlin.math.roundToInt
 /**
  * [UiMegaAtlas] 纯数学区域索引表（完全脱离 GPU 环境，可在单元测试中校验各槽位零重叠与边界合法性）。
  *
- * 全 UI 系统（9-Slice 圆角/超椭圆填充、闭环超椭圆空心描边、软阴影、圆形径向阴影、彩虹强调环与 20 枚解析 SDF 图标）
- * 共用同一张 `1024×512` 纹理，彻底消除多纹理断批 DrawCall 切换。
+ * 全 UI 系统（9-Slice 圆角/超椭圆填充、闭环超椭圆空心描边、软阴影、圆形径向阴影、彩虹强调环与解析 SDF 图标）
+ * 共用同一张 `1024×1024` 2 的幂次方纹理（预留 `14×9 = 126` 枚图标槽位），彻底消除多纹理断批 DrawCall 切换。
  */
 object UiMegaAtlasLayout {
 	const val ATLAS_W = 1024
-	const val ATLAS_H = 512
+	const val ATLAS_H = 1024
 
 	const val SQUIRCLE_TEX_SIZE = 160
 	const val SQUIRCLE_RADIUS_PX = 40
@@ -40,6 +40,11 @@ object UiMegaAtlasLayout {
 	const val CIRCLE_TEX_SIZE = 128
 	const val RADIAL_SIZE = 96
 	const val ICON_SIZE = 64
+	const val ICON_STRIDE = 72
+	const val ICON_COLS = 14
+	const val ICON_ROWS = 9
+	const val ICON_START_Y = 320
+	const val MAX_ICON_SLOTS = ICON_COLS * ICON_ROWS
 
 	data class Region(val px: Int, val py: Int, val w: Int, val h: Int) {
 		val u0: Float get() = px.toFloat() / ATLAS_W
@@ -61,11 +66,16 @@ object UiMegaAtlasLayout {
 	val CIRCLE_SHADOW = Region(140, 176, 96, 96)
 	val MULTICOLOR_RING = Region(244, 176, 96, 96)
 
+	fun iconRegionForSlot(slotIndex: Int): Region {
+		require(slotIndex in 0 until MAX_ICON_SLOTS) { "图标槽位索引越界: $slotIndex / $MAX_ICON_SLOTS" }
+		val col = slotIndex % ICON_COLS
+		val row = slotIndex / ICON_COLS
+		return Region(4 + col * ICON_STRIDE, ICON_START_Y + row * ICON_STRIDE, ICON_SIZE, ICON_SIZE)
+	}
+
 	val ICON_REGIONS: Map<UiIcon, Region> = EnumMap<UiIcon, Region>(UiIcon::class.java).apply {
 		for ((idx, icon) in UiIcon.entries.withIndex()) {
-			val col = idx % 14
-			val row = idx / 14
-			put(icon, Region(4 + col * 72, 320 + row * 72, ICON_SIZE, ICON_SIZE))
+			put(icon, iconRegionForSlot(idx))
 		}
 	}
 
@@ -83,7 +93,7 @@ object UiMegaAtlasLayout {
 }
 
 /**
- * 运行期 `1024×512` 4x SSAA UI 统一纹理图集烘焙器与单实例 [TextureSetup] 缓存。
+ * 运行期 `1024×1024` 4x SSAA UI 统一纹理图集烘焙器与单实例 [TextureSetup] 缓存。
  */
 object UiMegaAtlas {
 	private var initialized = false
@@ -186,7 +196,7 @@ object UiMegaAtlas {
 			ColorUtil.withAlpha(rgb, (alpha * 255f).roundToInt())
 		}
 
-		// 9) 全部 20 枚 4x SSAA SDF 矢量图标
+		// 9) 全量已枚举的 4x SSAA SDF 矢量图标（仅烘焙当前注册的图标，预留 126 槽扩展空间）
 		for ((icon, reg) in UiMegaAtlasLayout.ICON_REGIONS) {
 			val invHalf = 1f / (reg.w * 0.5f - 2.0f)
 			val aaHalf = 1.25f * invHalf
