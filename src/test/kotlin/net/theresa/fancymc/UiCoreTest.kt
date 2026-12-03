@@ -183,7 +183,7 @@ class UiCoreTest {
 
 	@Test
 	fun allSdfIconsEvaluateFiniteDistances() {
-		assertEquals(26, UiIcon.entries.size)
+		assertEquals(42, UiIcon.entries.size)
 		for (icon in UiIcon.entries) {
 			assertTrue(UiIcons.sampleSignedDistance(icon, 0f, 0f).isFinite())
 			assertTrue(UiIcons.sampleSignedDistance(icon, 0.9f, 0.9f).isFinite())

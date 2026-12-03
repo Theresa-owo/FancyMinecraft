@@ -2,6 +2,7 @@ package net.theresa.fancymc.ui
 
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
+import org.slf4j.LoggerFactory
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -29,6 +30,7 @@ interface ScreenAdapter {
  * - 支持在需要强制打开原版界面时通过 [runBypassed] 临时跳过接管。
  */
 object GuiTakeoverRouter {
+	private val LOGGER = LoggerFactory.getLogger("FancyMinecraft/GuiTakeover")
 	private val adapters = CopyOnWriteArrayList<ScreenAdapter>()
 
 	@Volatile
@@ -110,8 +112,16 @@ object GuiTakeoverRouter {
 		if (isDemo) return screen
 
 		for (adapter in adapters) {
-			if (adapter.matches(screen)) {
-				return adapter.createReplacement(screen)
+			val matched = runCatching { adapter.matches(screen) }
+				.onFailure { LOGGER.error("GUI 接管适配器 {} 匹配检查失败，安全透传原版界面", adapter.id, it) }
+				.getOrDefault(false)
+			if (matched) {
+				val replacement = runCatching { adapter.createReplacement(screen) }
+					.onFailure { LOGGER.error("GUI 接管适配器 {} 构建失败，安全回退原版界面 {}", adapter.id, screen.javaClass.simpleName, it) }
+					.getOrNull()
+				if (replacement != null) {
+					return replacement
+				}
 			}
 		}
 		return screen

@@ -42,6 +42,22 @@ enum class UiIcon {
 	ACCESSIBILITY,
 	POWER,
 	ARROW_LEFT,
+	PLUS,
+	TRASH,
+	EDIT,
+	REFRESH,
+	COPY,
+	LOCK,
+	UNLOCK,
+	VOLUME,
+	KEYBOARD,
+	MONITOR,
+	USER,
+	CHAT,
+	PACKAGE,
+	SIGNAL,
+	SHIELD,
+	EXTERNAL_LINK,
 }
 
 object UiIcons {
@@ -268,6 +284,120 @@ object UiIcons {
 			val upper = sdSegment(x, y, -0.44f, 0f, -0.02f, -0.42f, 0.088f)
 			val lower = sdSegment(x, y, -0.44f, 0f, -0.02f, 0.42f, 0.088f)
 			min(shaft, min(upper, lower))
+		}
+		UiIcon.PLUS -> {
+			val h = sdSegment(x, y, -0.52f, 0f, 0.52f, 0f, 0.095f)
+			val v = sdSegment(x, y, 0f, -0.52f, 0f, 0.52f, 0.095f)
+			min(h, v)
+		}
+		UiIcon.TRASH -> {
+			val lid = sdSegment(x, y, -0.56f, -0.42f, 0.56f, -0.42f, 0.082f)
+			val handle = sdSegment(x, y, -0.18f, -0.60f, 0.18f, -0.60f, 0.078f)
+			val body = abs(sdRoundedBox(x, y - 0.12f, 0.40f, 0.50f, 0.08f)) - 0.078f
+			val ribL = sdSegment(x, y, -0.14f, -0.16f, -0.14f, 0.36f, 0.068f)
+			val ribR = sdSegment(x, y, 0.14f, -0.16f, 0.14f, 0.36f, 0.068f)
+			min(min(min(lid, handle), body), min(ribL, ribR))
+		}
+		UiIcon.EDIT -> {
+			val shaft = sdSegment(x, y, -0.36f, 0.36f, 0.44f, -0.44f, 0.115f)
+			val tip = sdSegment(x, y, -0.56f, 0.56f, -0.34f, 0.34f, 0.078f)
+			val baseLine = sdSegment(x, y, -0.58f, 0.62f, 0.56f, 0.62f, 0.074f)
+			min(min(shaft, tip), baseLine)
+		}
+		UiIcon.REFRESH -> {
+			val ring = abs(hypot(x, y) - 0.50f) - 0.084f
+			val gap = sdRoundedBox(x - 0.46f, y + 0.16f, 0.24f, 0.24f, 0.04f)
+			val arc = max(ring, -gap)
+			val arrow1 = sdSegment(x, y, 0.46f, -0.18f, 0.22f, -0.30f, 0.078f)
+			val arrow2 = sdSegment(x, y, 0.46f, -0.18f, 0.54f, -0.46f, 0.078f)
+			min(arc, min(arrow1, arrow2))
+		}
+		UiIcon.COPY -> {
+			val front = abs(sdRoundedBox(x - 0.14f, y - 0.14f, 0.42f, 0.46f, 0.10f)) - 0.076f
+			val backRaw = abs(sdRoundedBox(x + 0.18f, y + 0.18f, 0.42f, 0.46f, 0.10f)) - 0.076f
+			val frontFill = sdRoundedBox(x - 0.14f, y - 0.14f, 0.42f, 0.46f, 0.10f)
+			val back = max(backRaw, -frontFill)
+			min(front, back)
+		}
+		UiIcon.LOCK -> {
+			val body = abs(sdRoundedBox(x, y - 0.22f, 0.50f, 0.36f, 0.10f)) - 0.082f
+			val shackleRaw = abs(hypot(x, y + 0.20f) - 0.30f) - 0.080f
+			val shackle = max(shackleRaw, y + 0.12f)
+			val keyhole = sdCircle(x, y - 0.22f, 0.10f)
+			min(min(body, shackle), keyhole)
+		}
+		UiIcon.UNLOCK -> {
+			val body = abs(sdRoundedBox(x, y - 0.22f, 0.50f, 0.36f, 0.10f)) - 0.082f
+			val shackleRaw = abs(hypot(x - 0.12f, y + 0.24f) - 0.30f) - 0.080f
+			val shackle = max(max(shackleRaw, y + 0.14f), -(x + 0.10f))
+			val keyhole = sdCircle(x, y - 0.22f, 0.10f)
+			min(min(body, shackle), keyhole)
+		}
+		UiIcon.VOLUME -> {
+			val cone1 = sdSegment(x, y, -0.56f, -0.20f, -0.10f, -0.52f, 0.084f)
+			val cone2 = sdSegment(x, y, -0.56f, 0.20f, -0.10f, 0.52f, 0.084f)
+			val coneBack = sdSegment(x, y, -0.56f, -0.20f, -0.56f, 0.20f, 0.084f)
+			val coneFront = sdSegment(x, y, -0.10f, -0.52f, -0.10f, 0.52f, 0.084f)
+			val wave1 = max(abs(hypot(x - 0.04f, y) - 0.30f) - 0.076f, -(x - 0.16f))
+			val wave2 = max(abs(hypot(x - 0.04f, y) - 0.54f) - 0.076f, -(x - 0.28f))
+			min(min(min(cone1, cone2), min(coneBack, coneFront)), min(wave1, wave2))
+		}
+		UiIcon.KEYBOARD -> {
+			val frame = abs(sdRoundedBox(x, y, 0.68f, 0.44f, 0.12f)) - 0.078f
+			val k1 = sdSegment(x, y, -0.44f, -0.14f, -0.26f, -0.14f, 0.068f)
+			val k2 = sdSegment(x, y, -0.09f, -0.14f, 0.09f, -0.14f, 0.068f)
+			val k3 = sdSegment(x, y, 0.26f, -0.14f, 0.44f, -0.14f, 0.068f)
+			val space = sdSegment(x, y, -0.34f, 0.18f, 0.34f, 0.18f, 0.072f)
+			min(min(frame, space), min(min(k1, k2), k3))
+		}
+		UiIcon.MONITOR -> {
+			val screen = abs(sdRoundedBox(x, y + 0.14f, 0.68f, 0.46f, 0.10f)) - 0.078f
+			val neck = sdSegment(x, y, 0f, 0.34f, 0f, 0.60f, 0.084f)
+			val stand = sdSegment(x, y, -0.34f, 0.62f, 0.34f, 0.62f, 0.082f)
+			min(screen, min(neck, stand))
+		}
+		UiIcon.USER -> {
+			val head = abs(sdCircle(x, y + 0.30f, 0.24f)) - 0.084f
+			val arcRaw = abs(sdCircle(x, y - 0.56f, 0.54f)) - 0.084f
+			val shoulders = max(max(arcRaw, y - 0.62f), -(y - 0.06f))
+			min(head, shoulders)
+		}
+		UiIcon.CHAT -> {
+			val bubble = abs(sdRoundedBox(x, y + 0.08f, 0.64f, 0.46f, 0.16f)) - 0.080f
+			val tail = sdSegment(x, y, -0.26f, 0.36f, -0.52f, 0.62f, 0.080f)
+			val line1 = sdSegment(x, y, -0.32f, -0.18f, 0.32f, -0.18f, 0.064f)
+			val line2 = sdSegment(x, y, -0.32f, 0.04f, 0.16f, 0.04f, 0.064f)
+			min(min(bubble, tail), min(line1, line2))
+		}
+		UiIcon.PACKAGE -> {
+			val box = abs(sdRoundedBox(x, y, 0.62f, 0.58f, 0.12f)) - 0.078f
+			val topBar = sdSegment(x, y, -0.60f, -0.18f, 0.60f, -0.18f, 0.072f)
+			val midBar = sdSegment(x, y, 0f, -0.56f, 0f, 0.16f, 0.072f)
+			min(box, min(topBar, midBar))
+		}
+		UiIcon.SIGNAL -> {
+			val b1 = sdSegment(x, y, -0.44f, 0.56f, -0.44f, 0.24f, 0.095f)
+			val b2 = sdSegment(x, y, 0f, 0.56f, 0f, -0.08f, 0.095f)
+			val b3 = sdSegment(x, y, 0.44f, 0.56f, 0.44f, -0.44f, 0.095f)
+			min(min(b1, b2), b3)
+		}
+		UiIcon.SHIELD -> {
+			val top = sdSegment(x, y, -0.52f, -0.44f, 0f, -0.64f, 0.082f)
+			val topR = sdSegment(x, y, 0f, -0.64f, 0.52f, -0.44f, 0.082f)
+			val sideL = sdSegment(x, y, -0.52f, -0.44f, -0.44f, 0.12f, 0.082f)
+			val sideR = sdSegment(x, y, 0.52f, -0.44f, 0.44f, 0.12f, 0.082f)
+			val botL = sdSegment(x, y, -0.44f, 0.12f, 0f, 0.64f, 0.082f)
+			val botR = sdSegment(x, y, 0.44f, 0.12f, 0f, 0.64f, 0.082f)
+			min(min(min(top, topR), min(sideL, sideR)), min(botL, botR))
+		}
+		UiIcon.EXTERNAL_LINK -> {
+			val frame = abs(sdRoundedBox(x + 0.10f, y - 0.10f, 0.50f, 0.50f, 0.10f)) - 0.078f
+			val cutout = sdRoundedBox(x - 0.34f, y + 0.34f, 0.36f, 0.36f, 0.04f)
+			val openBox = max(frame, -cutout)
+			val diag = sdSegment(x, y, -0.02f, 0.02f, 0.56f, -0.56f, 0.084f)
+			val headH = sdSegment(x, y, 0.18f, -0.56f, 0.56f, -0.56f, 0.084f)
+			val headV = sdSegment(x, y, 0.56f, -0.56f, 0.56f, -0.18f, 0.084f)
+			min(min(openBox, diag), min(headH, headV))
 		}
 	}
 
