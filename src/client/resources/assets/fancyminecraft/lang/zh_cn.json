@@ -36,6 +36,7 @@
   "fancyminecraft.search.empty_desc": "没有与「%s」匹配的功能或设置。",
   "fancyminecraft.search.features_header": "功能",
   "fancyminecraft.search.pages_header": "子页面",
+  "fancyminecraft.dropdown.no_matches": "未找到匹配项",
 
   "fancyminecraft.category.visual": "画面",
   "fancyminecraft.category.hud": "HUD",
@@ -130,6 +131,7 @@
   "fancyminecraft.feature.native_font.enable_desc": "替换 Minecraft 默认位图字体，提供清晰顺滑的中英文排版。",
   "fancyminecraft.feature.native_font.preset": "预设方案",
   "fancyminecraft.feature.native_font.follow_preset": "跟随预设",
+  "fancyminecraft.feature.native_font.search_fonts": "搜索系统或自定义字体",
   "fancyminecraft.feature.native_font.primary": "主字体",
   "fancyminecraft.feature.native_font.fallback": "回退字体",
   "fancyminecraft.feature.native_font.btn.open_folder": "打开目录",

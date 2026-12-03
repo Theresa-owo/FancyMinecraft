@@ -85,11 +85,15 @@ object NativeFontFeature : FancyFeature {
 
 			if (presets.isNotEmpty()) {
 				val presetLabels = presets.map { it.resolvedDisplayName() }
+				val presetKeywords = presets.map { "${it.resolvedDisplayName()} ${it.resolvedDescription()} ${it.id}" }
 				val curPresetIdx = presets.indexOfFirst { it.id == HdFontConfig.selectedPresetId }.coerceAtLeast(0)
 				dropdown(
 					label = I18n.tr("fancyminecraft.feature.native_font.preset"),
 					options = presetLabels,
 					selectedIndex = curPresetIdx,
+					searchable = presets.size > 6,
+					searchPlaceholder = I18n.tr("fancyminecraft.feature.native_font.search_fonts"),
+					optionSearchKeywords = presetKeywords,
 					onChanged = { idx, label ->
 						HdFontEngine.selectPreset(presets[idx].id)
 						host.saveConfig()
@@ -99,7 +103,10 @@ object NativeFontFeature : FancyFeature {
 				)
 			}
 
-			val fileOptions = listOf(I18n.tr("fancyminecraft.feature.native_font.follow_preset")) + files.map { it.resolvedDisplayName() }
+			val followLabel = I18n.tr("fancyminecraft.feature.native_font.follow_preset")
+			val fileOptions = listOf(followLabel) + files.map { it.resolvedDisplayName() }
+			val fileKeywords = listOf("$followLabel follow preset default") + files.map { it.searchKeywords() }
+			val fontSearchHint = I18n.tr("fancyminecraft.feature.native_font.search_fonts")
 			val curPrimaryIdx = if (HdFontConfig.primaryFontFile.isEmpty()) 0 else {
 				(files.indexOfFirst { it.path.toString() == HdFontConfig.primaryFontFile } + 1).coerceAtLeast(0)
 			}
@@ -111,13 +118,16 @@ object NativeFontFeature : FancyFeature {
 				label = I18n.tr("fancyminecraft.feature.native_font.primary"),
 				options = fileOptions,
 				selectedIndex = curPrimaryIdx,
-				onChanged = { idx, _ ->
+				searchable = true,
+				searchPlaceholder = fontSearchHint,
+				optionSearchKeywords = fileKeywords,
+				onChanged = { idx, chosenLabel ->
 					val path = if (idx == 0) "" else files[idx - 1].path.toString()
 					HdFontEngine.setCustomPair(path, HdFontConfig.fallbackFontFile)
 					host.saveConfig()
 					host.notify(
 						meta.localizedTitle(),
-						I18n.tr("fancyminecraft.feature.native_font.toast.custom_pair"),
+						if (idx == 0) I18n.tr("fancyminecraft.feature.native_font.toast.custom_pair") else chosenLabel,
 						ToastManager.ToastType.INFO,
 					)
 				},
@@ -127,13 +137,16 @@ object NativeFontFeature : FancyFeature {
 				label = I18n.tr("fancyminecraft.feature.native_font.fallback"),
 				options = fileOptions,
 				selectedIndex = curFallbackIdx,
-				onChanged = { idx, _ ->
+				searchable = true,
+				searchPlaceholder = fontSearchHint,
+				optionSearchKeywords = fileKeywords,
+				onChanged = { idx, chosenLabel ->
 					val path = if (idx == 0) "" else files[idx - 1].path.toString()
 					HdFontEngine.setCustomPair(HdFontConfig.primaryFontFile, path)
 					host.saveConfig()
 					host.notify(
 						meta.localizedTitle(),
-						I18n.tr("fancyminecraft.feature.native_font.toast.custom_pair"),
+						if (idx == 0) I18n.tr("fancyminecraft.feature.native_font.toast.custom_pair") else chosenLabel,
 						ToastManager.ToastType.INFO,
 					)
 				},

@@ -140,8 +140,16 @@ class UiBuilder(private val target: ContainerNode) {
 	fun segmented(options: List<String>, selectedIndex: Int = 0, label: String = "", onChanged: ((Int, String) -> Unit)? = null): FancySegmentedControl =
 		add(FancySegmentedControl(options, selectedIndex, label = label, onChanged = onChanged))
 
-	fun dropdown(label: String = "", options: List<String>, selectedIndex: Int = 0, onChanged: ((Int, String) -> Unit)? = null): FancyDropdown =
-		add(FancyDropdown(label, options, selectedIndex, onChanged))
+	fun dropdown(
+		label: String = "",
+		options: List<String>,
+		selectedIndex: Int = 0,
+		searchable: Boolean = false,
+		searchPlaceholder: String = "",
+		optionSearchKeywords: List<String> = emptyList(),
+		onChanged: ((Int, String) -> Unit)? = null,
+	): FancyDropdown =
+		add(FancyDropdown(label, options, selectedIndex, onChanged, searchable, searchPlaceholder, optionSearchKeywords))
 
 	fun textField(value: String = "", placeholder: String = "", label: String = "", showSearchIcon: Boolean = false, onChanged: ((String) -> Unit)? = null): FancyTextField =
 		add(FancyTextField(value, placeholder, label = label, showSearchIcon = showSearchIcon, onChanged = onChanged))
@@ -172,8 +180,16 @@ class SectionBuilder(private val section: FancyGroupedSection) {
 	fun segmented(options: List<String>, selectedIndex: Int = 0, label: String = "", onChanged: ((Int, String) -> Unit)? = null): FancySegmentedControl =
 		control(FancySegmentedControl(options, selectedIndex, label = label, onChanged = onChanged))
 
-	fun dropdown(label: String = "", options: List<String>, selectedIndex: Int = 0, onChanged: ((Int, String) -> Unit)? = null): FancyDropdown =
-		control(FancyDropdown(label, options, selectedIndex, onChanged))
+	fun dropdown(
+		label: String = "",
+		options: List<String>,
+		selectedIndex: Int = 0,
+		searchable: Boolean = false,
+		searchPlaceholder: String = "",
+		optionSearchKeywords: List<String> = emptyList(),
+		onChanged: ((Int, String) -> Unit)? = null,
+	): FancyDropdown =
+		control(FancyDropdown(label, options, selectedIndex, onChanged, searchable, searchPlaceholder, optionSearchKeywords))
 
 	fun textField(value: String = "", placeholder: String = "", label: String = "", showSearchIcon: Boolean = false, onChanged: ((String) -> Unit)? = null): FancyTextField =
 		control(FancyTextField(value, placeholder, label = label, showSearchIcon = showSearchIcon, onChanged = onChanged))

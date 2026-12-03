@@ -36,6 +36,7 @@
   "fancyminecraft.search.empty_desc": "No features or settings match \"%s\".",
   "fancyminecraft.search.features_header": "Features",
   "fancyminecraft.search.pages_header": "Subpages",
+  "fancyminecraft.dropdown.no_matches": "No matches",
 
   "fancyminecraft.category.visual": "Visuals",
   "fancyminecraft.category.hud": "HUD",
@@ -130,6 +131,7 @@
   "fancyminecraft.feature.native_font.enable_desc": "Replace Minecraft's bitmap font with smooth vector glyph rendering.",
   "fancyminecraft.feature.native_font.preset": "Preset",
   "fancyminecraft.feature.native_font.follow_preset": "Follow Preset",
+  "fancyminecraft.feature.native_font.search_fonts": "Search system or custom fonts",
   "fancyminecraft.feature.native_font.primary": "Primary Font",
   "fancyminecraft.feature.native_font.fallback": "Fallback Font",
   "fancyminecraft.feature.native_font.btn.open_folder": "Open Folder",

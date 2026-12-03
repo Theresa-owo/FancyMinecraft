@@ -4,6 +4,7 @@ import com.mojang.blaze3d.Blaze3D
 import net.theresa.fancymc.i18n.I18n
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.io.path.exists
 import kotlin.io.path.extension
 import kotlin.io.path.isRegularFile
@@ -44,11 +45,35 @@ data class FontFileEntry(
 	val rawName: String,
 	val path: Path,
 	val isUserCustom: Boolean,
+	val zhName: String? = null,
+	val enName: String? = null,
+	val disambiguator: String? = null,
 ) {
-	fun resolvedDisplayName(): String = when {
-		nameKey == null -> rawName
-		isUserCustom -> I18n.tr(nameKey, rawName)
-		else -> I18n.tr(nameKey)
+	fun resolvedDisplayName(): String {
+		val base = when {
+			nameKey != null && isUserCustom -> {
+				val friendly = if (I18n.isChinese()) (zhName ?: enName ?: rawName) else (enName ?: zhName ?: rawName)
+				I18n.tr(nameKey, friendly)
+			}
+			nameKey != null -> I18n.tr(nameKey)
+			I18n.isChinese() -> zhName ?: enName ?: rawName
+			else -> enName ?: zhName ?: rawName
+		}
+		return if (disambiguator.isNullOrEmpty() || base.contains(disambiguator, ignoreCase = true)) {
+			base
+		} else {
+			"$base ($disambiguator)"
+		}
+	}
+
+	/** 聚合中英文真实名称、本地化名与原始文件名，供下拉列表实时多语种搜索匹配。 */
+	fun searchKeywords(): String = buildString {
+		append(resolvedDisplayName())
+		zhName?.let { append(' ').append(it) }
+		enName?.let { append(' ').append(it) }
+		append(' ').append(rawName)
+		append(' ').append(path.nameWithoutExtension)
+		append(' ').append(path.name)
 	}
 
 	val displayName: String
@@ -56,13 +81,20 @@ data class FontFileEntry(
 }
 
 /**
- * 跨平台高清字体与用户自定义字体发现器。
+ * 跨平台全量系统已安装字体与用户自定义字体发现器。
  *
- * 自动发现 `<gameDir>/config/fancyminecraft/fonts/` 内的自定义字体以及系统安装的高清矢量字库，
- * 并拼接完整的 CJK 回退链，保证中英文混排零豆腐块；全部预设与字体名称均支持中英双语热切换。
+ * 自动发现 `<gameDir>/config/fancyminecraft/fonts/` 内的自定义字体以及操作系统全部已安装的
+ * `.ttf` / `.otf` / `.ttc` 矢量字体，通过 [FontNameReader] 极速解析中英文真实字体名称并支持搜索。
  */
 object FontDiscovery {
 	private val SUPPORTED_EXT = setOf("ttf", "otf", "ttc")
+
+	private data class CachedNameEntry(
+		val lastModifiedMillis: Long,
+		val names: FontNameReader.ParsedFontNames,
+	)
+
+	private val parsedNameCache = ConcurrentHashMap<Path, CachedNameEntry>()
 
 	fun customFontsDirectory(gameDir: Path): Path =
 		gameDir.resolve("config").resolve("fancyminecraft").resolve("fonts")
@@ -96,11 +128,13 @@ object FontDiscovery {
 		if (gameDir != null) {
 			val customFiles = scanFontDir(ensureCustomFontsDirectory(gameDir))
 			for (file in customFiles) {
+				val parsed = readNamesCached(file)
+				val friendly = parsed.zhDisplayName ?: parsed.enDisplayName ?: file.nameWithoutExtension
 				val chain = buildChain(listOf(file), cjkFallbacks)
 				presets += FontPreset(
 					id = "custom:${file.name.lowercase()}",
 					nameKey = "fancyminecraft.feature.native_font.preset.custom",
-					nameArg = file.nameWithoutExtension,
+					nameArg = friendly,
 					descriptionKey = "fancyminecraft.feature.native_font.preset.custom_desc",
 					descriptionArg = file.name,
 					fontFiles = chain,
@@ -172,10 +206,11 @@ object FontDiscovery {
 
 		if (presets.isEmpty() && systemMap.isNotEmpty()) {
 			val first = systemMap.values.first()
+			val parsed = readNamesCached(first)
 			presets += FontPreset(
 				id = "system_fallback",
 				nameKey = null,
-				nameArg = first.nameWithoutExtension,
+				nameArg = parsed.zhDisplayName ?: parsed.enDisplayName ?: first.nameWithoutExtension,
 				descriptionKey = "fancyminecraft.feature.native_font.preset.system_fallback_desc",
 				fontFiles = buildChain(listOf(first), cjkFallbacks),
 			)
@@ -184,23 +219,35 @@ object FontDiscovery {
 		return presets
 	}
 
+	/**
+	 * 全量扫描所有用户自定义字体与系统已安装字体（彻底取消 48 个文件硬截断），
+	 * 自动解析中英文真实字体名称并对同名不同文件进行温和消歧。
+	 */
 	fun discoverAllFontFiles(gameDir: Path?): List<FontFileEntry> {
-		val entries = mutableListOf<FontFileEntry>()
+		val customEntries = mutableListOf<FontFileEntry>()
+		val seenPaths = HashSet<Path>()
+
 		if (gameDir != null) {
 			val customFiles = scanFontDir(ensureCustomFontsDirectory(gameDir))
 			for (f in customFiles) {
-				entries += FontFileEntry(
-					id = f.toAbsolutePath().toString(),
-					nameKey = "fancyminecraft.feature.native_font.file.custom",
-					rawName = f.nameWithoutExtension,
-					path = f,
-					isUserCustom = true,
-				)
+				val norm = f.toAbsolutePath().normalize()
+				if (seenPaths.add(norm)) {
+					val parsed = readNamesCached(norm)
+					customEntries += FontFileEntry(
+						id = norm.toString(),
+						nameKey = "fancyminecraft.feature.native_font.file.custom",
+						rawName = norm.nameWithoutExtension,
+						path = norm,
+						isUserCustom = true,
+						zhName = parsed.zhDisplayName,
+						enName = parsed.enDisplayName,
+					)
+				}
 			}
 		}
 
 		val sys = scanSystemFonts()
-		val seenPaths = entries.mapTo(HashSet()) { it.path.toAbsolutePath().normalize() }
+		val featuredEntries = mutableListOf<FontFileEntry>()
 		val preferredLocalized = listOf(
 			"msyh.ttc" to "fancyminecraft.feature.native_font.sysfont.msyh",
 			"msyhbd.ttc" to "fancyminecraft.feature.native_font.sysfont.msyh_bold",
@@ -212,32 +259,105 @@ object FontDiscovery {
 			"sf-pro-text-regular.otf" to "SF Pro Text",
 			"segoeui.ttf" to "Segoe UI",
 			"seguisb.ttf" to "Segoe UI Semibold",
+			"jetbrainsmono-regular.ttf" to "JetBrains Mono",
+			"cascadiacode.ttf" to "Cascadia Code",
 			"cascadiamono.ttf" to "Cascadia Mono",
 			"consola.ttf" to "Consolas",
 			"arial.ttf" to "Arial",
 		)
-		for ((key, friendly) in preferredRaw) {
-			val p = sys[key] ?: continue
-			val norm = p.toAbsolutePath().normalize()
-			if (seenPaths.add(norm)) {
-				entries += FontFileEntry(norm.toString(), null, friendly, p, false)
-			}
-		}
+
 		for ((key, i18nKey) in preferredLocalized) {
 			val p = sys[key] ?: continue
 			val norm = p.toAbsolutePath().normalize()
 			if (seenPaths.add(norm)) {
-				entries += FontFileEntry(norm.toString(), i18nKey, p.nameWithoutExtension, p, false)
+				val parsed = readNamesCached(norm)
+				featuredEntries += FontFileEntry(
+					id = norm.toString(),
+					nameKey = i18nKey,
+					rawName = norm.nameWithoutExtension,
+					path = norm,
+					isUserCustom = false,
+					zhName = parsed.zhDisplayName,
+					enName = parsed.enDisplayName,
+				)
 			}
 		}
-		for ((_, p) in sys.entries.sortedBy { it.key }) {
+		for ((key, friendly) in preferredRaw) {
+			val p = sys[key] ?: continue
 			val norm = p.toAbsolutePath().normalize()
 			if (seenPaths.add(norm)) {
-				entries += FontFileEntry(norm.toString(), null, p.nameWithoutExtension, p, false)
+				val parsed = readNamesCached(norm)
+				featuredEntries += FontFileEntry(
+					id = norm.toString(),
+					nameKey = null,
+					rawName = friendly,
+					path = norm,
+					isUserCustom = false,
+					zhName = parsed.zhDisplayName,
+					enName = parsed.enDisplayName ?: friendly,
+				)
 			}
-			if (entries.size >= 48) break
 		}
-		return entries
+
+		// 全量收录剩余所有系统已安装字体（无数量截断，按真实名称排序）
+		val remainingEntries = mutableListOf<FontFileEntry>()
+		for (p in sys.values) {
+			val norm = p.toAbsolutePath().normalize()
+			if (!seenPaths.add(norm)) continue
+			val parsed = readNamesCached(norm)
+			remainingEntries += FontFileEntry(
+				id = norm.toString(),
+				nameKey = null,
+				rawName = norm.nameWithoutExtension,
+				path = norm,
+				isUserCustom = false,
+				zhName = parsed.zhDisplayName,
+				enName = parsed.enDisplayName,
+			)
+		}
+		remainingEntries.sortWith(
+			compareBy<FontFileEntry> { (it.zhName ?: it.enName ?: it.rawName).lowercase() }
+				.thenBy { it.path.name.lowercase() },
+		)
+
+		val combined = ArrayList<FontFileEntry>(customEntries.size + featuredEntries.size + remainingEntries.size)
+		combined.addAll(customEntries)
+		combined.addAll(featuredEntries)
+		combined.addAll(remainingEntries)
+
+		return disambiguateDuplicateNames(combined)
+	}
+
+	/** 若不同文件解析出相同展示名，仅对冲突项附加简洁文件名消歧，保持列表清晰不混淆。 */
+	private fun disambiguateDuplicateNames(entries: List<FontFileEntry>): List<FontFileEntry> {
+		val zhCounts = HashMap<String, Int>(entries.size)
+		val enCounts = HashMap<String, Int>(entries.size)
+		for (e in entries) {
+			val zhKey = (e.zhName ?: e.enName ?: e.rawName).lowercase()
+			val enKey = (e.enName ?: e.zhName ?: e.rawName).lowercase()
+			zhCounts[zhKey] = (zhCounts[zhKey] ?: 0) + 1
+			enCounts[enKey] = (enCounts[enKey] ?: 0) + 1
+		}
+		return entries.map { e ->
+			val zhKey = (e.zhName ?: e.enName ?: e.rawName).lowercase()
+			val enKey = (e.enName ?: e.zhName ?: e.rawName).lowercase()
+			if ((zhCounts[zhKey] ?: 0) > 1 || (enCounts[enKey] ?: 0) > 1) {
+				e.copy(disambiguator = e.path.nameWithoutExtension)
+			} else {
+				e
+			}
+		}
+	}
+
+	private fun readNamesCached(path: Path): FontNameReader.ParsedFontNames {
+		val mtime = runCatching { Files.getLastModifiedTime(path).toMillis() }.getOrDefault(0L)
+		val cached = parsedNameCache[path]
+		if (cached != null && cached.lastModifiedMillis == mtime) {
+			return cached.names
+		}
+		val parsed = FontNameReader.readNames(path)
+		parsedNameCache[path] = CachedNameEntry(mtime, parsed)
+		return parsed
 	}
 
 	fun buildCjkFallbackChainFromSystem(): List<Path> = buildCjkFallbackChain(scanSystemFonts())
@@ -256,15 +376,17 @@ object FontDiscovery {
 			add(Path.of("/System/Library/Fonts"))
 			add(Path.of("/Library/Fonts"))
 			add(Path.of("/usr/share/fonts"))
+			add(Path.of("/usr/local/share/fonts"))
 			System.getProperty("user.home")?.let {
 				add(Path.of(it, ".local", "share", "fonts"))
+				add(Path.of(it, ".fonts"))
 				add(Path.of(it, "Library", "Fonts"))
 			}
 		}
 		for (dir in candidateDirs) {
 			if (!dir.exists()) continue
 			runCatching {
-				Files.walk(dir, 3).use { stream ->
+				Files.walk(dir, 4).use { stream ->
 					stream.filter { it.isRegularFile() && it.extension.lowercase() in SUPPORTED_EXT }
 						.forEach { p -> result.putIfAbsent(p.fileName.toString().lowercase(), p) }
 				}

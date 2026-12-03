@@ -45,6 +45,8 @@ import net.theresa.fancymc.feature.gui.VanillaGuiFeature
 import net.theresa.fancymc.feature.gui.VanillaGuiSettings
 import net.theresa.fancymc.ui.GuiTakeoverRouter
 import net.theresa.fancymc.ui.ScreenAdapter
+import net.theresa.fancymc.font.FontDiscovery
+import net.theresa.fancymc.font.FontNameReader
 import net.theresa.fancymc.font.GlyphAlphaProcessor
 import net.theresa.fancymc.font.HdAtlasPage
 import net.theresa.fancymc.font.HdFontConfig
@@ -1263,5 +1265,88 @@ class UiCoreTest {
 			}
 			assertTrue(ColorUtil.alpha(preset.controlSurface) < 225, "${preset.id} 控件表面应与通透卡片协调一致")
 		}
+	}
+
+	@Test
+	fun fontNameReaderParsesOpenTypeNameTableAndDiscoveryScansAllSystemFonts() {
+		// 1. 构造标准 Big-Endian OpenType name 表（含简中 0x0804 + 英文 0x0409 家族名）
+		val zhBytes = "霞鹜文楷".toByteArray(java.nio.charset.StandardCharsets.UTF_16BE)
+		val enBytes = "LXGW WenKai".toByteArray(java.nio.charset.StandardCharsets.UTF_16BE)
+		val subBytes = "Regular".toByteArray(java.nio.charset.StandardCharsets.UTF_16BE)
+		val recordCount = 3
+		val stringOffset = 6 + recordCount * 12
+		val totalLen = stringOffset + zhBytes.size + enBytes.size + subBytes.size
+		val buf = java.nio.ByteBuffer.allocate(totalLen).order(java.nio.ByteOrder.BIG_ENDIAN)
+		buf.putShort(0) // format
+		buf.putShort(recordCount.toShort())
+		buf.putShort(stringOffset.toShort())
+
+		// Record 1: Windows Unicode BMP, zh-CN (0x0804), nameID=1 (Family)
+		buf.putShort(3); buf.putShort(1); buf.putShort(0x0804.toShort()); buf.putShort(1)
+		buf.putShort(zhBytes.size.toShort()); buf.putShort(0)
+		// Record 2: Windows Unicode BMP, en-US (0x0409), nameID=1 (Family)
+		buf.putShort(3); buf.putShort(1); buf.putShort(0x0409.toShort()); buf.putShort(1)
+		buf.putShort(enBytes.size.toShort()); buf.putShort(zhBytes.size.toShort())
+		// Record 3: Windows Unicode BMP, en-US (0x0409), nameID=2 (Subfamily = Regular -> 应自动省略)
+		buf.putShort(3); buf.putShort(1); buf.putShort(0x0409.toShort()); buf.putShort(2)
+		buf.putShort(subBytes.size.toShort()); buf.putShort((zhBytes.size + enBytes.size).toShort())
+
+		buf.put(zhBytes)
+		buf.put(enBytes)
+		buf.put(subBytes)
+		buf.flip()
+
+		val parsed = FontNameReader.parseNameTable(buf)
+		assertEquals("霞鹜文楷", parsed.zhDisplayName)
+		assertEquals("LXGW WenKai", parsed.enDisplayName)
+
+		// 2. 全量系统字体扫描（解除 48 个硬截断，确保每个条目具备有效展示名与多语种检索词）
+		val discovered = FontDiscovery.discoverAllFontFiles(null)
+		assertTrue(discovered.isNotEmpty(), "当前主机应扫描到系统已安装字体")
+		for (entry in discovered) {
+			assertTrue(entry.resolvedDisplayName().isNotBlank())
+			assertTrue(entry.searchKeywords().contains(entry.path.fileName.toString()))
+		}
+		// Windows 常规机器通常包含远超 48 个系统字体，确保未被截断
+		if (System.getProperty("os.name").lowercase().contains("win")) {
+			assertTrue(discovered.size > 48, "Windows 系统字体不应被截断在 48 个以内: 实际=${discovered.size}")
+		}
+	}
+
+	@Test
+	fun searchableDropdownFiltersBilingualKeywordsAndMaintainsOriginalIndex() {
+		val options = listOf("跟随预设", "微软雅黑", "JetBrains Mono", "霞鹜文楷", "思源黑体 CN")
+		val keywords = listOf(
+			"跟随预设 follow preset",
+			"微软雅黑 Microsoft YaHei msyh.ttc",
+			"JetBrains Mono jetbrainsmono-regular.ttf",
+			"霞鹜文楷 LXGW WenKai LXGWWenKai-Regular.ttf",
+			"思源黑体 CN Noto Sans CJK SC notosanscjksc-regular.otf",
+		)
+
+		// 1. 中文、英文、文件名与多词空格搜索均精确映射原始索引
+		assertEquals(listOf(0, 1, 2, 3, 4), FancyDropdown.filterOptionIndices(options, keywords, ""))
+		assertEquals(listOf(1), FancyDropdown.filterOptionIndices(options, keywords, "yahei"))
+		assertEquals(listOf(1), FancyDropdown.filterOptionIndices(options, keywords, "msyh"))
+		assertEquals(listOf(3), FancyDropdown.filterOptionIndices(options, keywords, "霞鹜"))
+		assertEquals(listOf(3), FancyDropdown.filterOptionIndices(options, keywords, "lxgw wenkai"))
+		assertEquals(listOf(4), FancyDropdown.filterOptionIndices(options, keywords, "noto sc"))
+		assertTrue(FancyDropdown.filterOptionIndices(options, keywords, "nonexistent_font_xyz").isEmpty())
+
+		// 2. 弹出可搜索下拉菜单时自动将焦点赋予内嵌搜索框，渲染零异常
+		val ctx = testContext(recordingRenderer())
+		val dd = FancyDropdown(
+			label = "主字体",
+			options = options,
+			selectedIndex = 1,
+			searchable = true,
+			searchPlaceholder = "搜索字体",
+			optionSearchKeywords = keywords,
+		)
+		dd.layout(Rect(20f, 40f, 360f, UiTokens.CONTROL_H))
+		assertTrue(dd.mouseClicked(ctx, 320.0, 50.0, UiInput.LEFT_BUTTON))
+		assertTrue(ctx.overlays.hasActivePopup)
+		assertTrue(ctx.focusedNode is FancyTextField, "打开可搜索下拉列表时应自动聚焦顶部搜索框以便直接输入")
+		ctx.overlays.render(ctx)
 	}
 }
