@@ -206,7 +206,7 @@ object FancyKeyBindsPanel {
 
 		var totalRows = 0
 		for ((category, mappings) in byCategory) {
-			val section = FancyGroupedSection(header = category.label().string, columns = 2, compact = true)
+			val section = FancyGroupedSection(header = category.label().string, compact = true)
 			for (mapping in mappings) {
 				section.addControlRow(KeyBindRow(mapping, controller))
 				totalRows++

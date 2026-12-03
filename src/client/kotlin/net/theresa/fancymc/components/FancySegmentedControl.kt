@@ -54,12 +54,13 @@ class FancySegmentedControl(
 
 		return if (label.isNotEmpty()) {
 			val rightColW = UiTokens.formRightColWidth(bounds.width)
-			val minLabelReserve = if (compactCell) 56f else 72f
+			val minLabelReserve = if (compactCell) 56f else 84f
 			val maxAllowed = (bounds.width - minLabelReserve).coerceAtLeast(rightColW)
+			// 按选项真实内容宽度自然紧凑右对齐（现代桌面分段器节奏），绝不把 2~3 项短文案虚胖拉满整行
 			val w = if (compactCell) {
 				minNeededW.coerceIn(rightColW.coerceAtMost(maxAllowed), maxAllowed).coerceAtMost(bounds.width)
 			} else {
-				maxOf(rightColW, minNeededW).coerceAtMost(maxAllowed).coerceAtMost(bounds.width)
+				minNeededW.coerceIn(104f.coerceAtMost(rightColW), maxAllowed).coerceAtMost(bounds.width)
 			}
 			Rect(bounds.right - w, y, w, h)
 		} else {

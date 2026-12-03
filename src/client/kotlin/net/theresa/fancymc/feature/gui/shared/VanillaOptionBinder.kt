@@ -37,8 +37,8 @@ object VanillaOptionBinder {
 		if (count >= 9) return DiscreteWidgetKind.DROPDOWN
 		val maxVisualW = labels.maxOfOrNull { FancyButton.estimateBodyWidth(it) } ?: 0f
 		val useSegmented = when (count) {
-			2 -> maxVisualW <= (if (compactCell) 38f else 66f)
-			3 -> maxVisualW <= (if (compactCell) 28f else 48f)
+			2 -> maxVisualW <= (if (compactCell) 38f else 58f)
+			3 -> maxVisualW <= (if (compactCell) 28f else 44f)
 			else -> false
 		}
 		return if (useSegmented) DiscreteWidgetKind.SEGMENTED else DiscreteWidgetKind.STEPPER
@@ -110,12 +110,13 @@ object VanillaOptionBinder {
 		val valueSet = option.values()
 		val current = option.get()
 
-		// 1. 布尔开关（紧凑双列模式下隐藏行内长副标题并转挂悬停 Tooltip，确保网格行高整齐划一）
+		// 1. 布尔开关（默认保持整洁单行，将原版长说明挂至悬停 Tooltip 气泡；仅显式指定短副标题时渲染双行）
 		if (valueSet === OptionInstance.BOOLEAN_VALUES || current is Boolean) {
 			val boolOpt = option as OptionInstance<Boolean>
+			val inlineDesc = if (compactCell) null else descriptionOverride
 			return FancySwitch(
 				label = label,
-				description = if (compactCell) null else desc,
+				description = inlineDesc,
 				checked = boolOpt.get(),
 				onChanged = { on ->
 					boolOpt.set(on)
@@ -123,7 +124,7 @@ object VanillaOptionBinder {
 					onAfterChange?.invoke(on as T)
 				},
 			).apply {
-				if (compactCell && !desc.isNullOrBlank()) tooltip = desc
+				if (inlineDesc == null && !desc.isNullOrBlank()) tooltip = desc
 				searchKeywords = buildKeywords(label, desc)
 			}
 		}

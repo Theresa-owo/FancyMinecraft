@@ -91,16 +91,24 @@ object OptionsSectionBuilders {
 
 	internal fun searchableTabBuckets(opts: Options, host: OptionsActionHost): List<Pair<OptionsTab, List<BoundOptionSpec<*>>>> = listOf(
 		OptionsTab.GENERAL to listOf(BoundOptionSpec(opts.fov())),
-		OptionsTab.VIDEO to (videoDisplaySpecs(opts, host) + videoQualitySpecs(opts, host) + videoPreferenceSpecs(opts)),
+		OptionsTab.VIDEO to (
+			videoWindowSpecs(opts) +
+				videoPerformanceSpecs(opts, host) +
+				videoChunkSpecs(opts, host) +
+				videoEnvironmentSpecs(opts, host) +
+				videoDetailSpecs(opts, host) +
+				videoTextureSpecs(opts, host) +
+				videoPreferenceSpecs(opts)
+			),
 		OptionsTab.SOUND to (soundMasterSpecs(opts) + soundChannelSpecs(opts) + soundMusicSpecs(opts)),
 		OptionsTab.CONTROLS to (mouseSpecs(opts) + controlsSpecs(opts)),
-		OptionsTab.CHAT to (chatGeneralSpecs(opts) + chatLayoutSpecs(opts) + chatSafetySpecs(opts)),
-		OptionsTab.ACCESSIBILITY to (fontSpecs(opts) + accessibilityAssistSpecs(opts) + accessibilityComfortSpecs(opts)),
+		OptionsTab.CHAT to (chatGeneralSpecs(opts) + chatOpacitySpecs(opts) + chatDimensionSpecs(opts) + chatSafetySpecs(opts)),
+		OptionsTab.ACCESSIBILITY to (fontSpecs(opts) + accessibilityAssistSpecs(opts) + accessibilityScaleSpecs(opts) + accessibilityEffectSpecs(opts)),
 		OptionsTab.ONLINE to onlineSpecs(opts),
 	)
 
 	internal fun <T : Any> createBoundNode(spec: BoundOptionSpec<T>, opts: Options): UiNode =
-		VanillaOptionBinder.createNode(spec.option, opts, compactCell = true, onAfterChange = spec.onAfterChange)
+		VanillaOptionBinder.createNode(spec.option, opts, compactCell = false, onAfterChange = spec.onAfterChange)
 
 	internal fun createSkinPartSwitch(part: PlayerModelPart, opts: Options): FancySwitch =
 		FancySwitch(
@@ -118,14 +126,14 @@ object OptionsSectionBuilders {
 	private fun buildGeneralTab(root: UiBuilder, host: OptionsActionHost) {
 		val opts = host.options
 		val accent = ThemeManager.current.accent
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.general_quick"), columns = 2, compact = true) {
-			VanillaOptionBinder.bindInto(this, opts.fov(), opts, compactCell = true)
-			VanillaOptionBinder.bindInto(this, opts.renderDistance(), opts, compactCell = true)
-			VanillaOptionBinder.bindInto(this, opts.framerateLimit(), opts, compactCell = true)
-			VanillaOptionBinder.bindInto(this, opts.getSoundSourceOptionInstance(SoundSource.MASTER), opts, compactCell = true)
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.general_quick"), compact = true) {
+			VanillaOptionBinder.bindInto(this, opts.fov(), opts)
+			VanillaOptionBinder.bindInto(this, opts.renderDistance(), opts)
+			VanillaOptionBinder.bindInto(this, opts.framerateLimit(), opts)
+			VanillaOptionBinder.bindInto(this, opts.getSoundSourceOptionInstance(SoundSource.MASTER), opts)
 		}
 
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.general_shortcuts"), columns = 2, compact = true) {
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.general_shortcuts"), compact = true) {
 			navRow(stripEllipsis(VanillaOptionBinder.vanillaText("options.resourcepack")), icon = UiIcon.PACKAGE, iconBg = accent) {
 				host.openResourcePacks()
 			}
@@ -142,7 +150,7 @@ object OptionsSectionBuilders {
 			}
 		}
 
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.general_categories"), columns = 2, compact = true) {
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.general_categories"), compact = true) {
 			for (tab in OptionsTab.entries) {
 				if (tab == OptionsTab.GENERAL) continue
 				navRow(title = tab.headerTitle(), icon = tab.icon, iconBg = accent) { host.selectTab(tab) }
@@ -157,42 +165,54 @@ object OptionsSectionBuilders {
 		} else {
 			null
 		}
-		root.section(header = VanillaOptionBinder.vanillaText("options.video.display.header"), footer = restartFooter, columns = 2, compact = true) {
-			bindList(this, videoDisplaySpecs(opts, host), opts)
+		// 现代桌面系统设置细粒度语义分组：每组控制在 4~6 项，单列舒展、呼吸从容
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.video_window"), compact = true) {
+			bindList(this, videoWindowSpecs(opts), opts)
 		}
-		root.section(header = VanillaOptionBinder.vanillaText("options.video.quality.header"), columns = 2, compact = true) {
-			bindList(this, videoQualitySpecs(opts, host), opts)
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.video_performance"), footer = restartFooter, compact = true) {
+			bindList(this, videoPerformanceSpecs(opts, host), opts)
 		}
-		root.section(header = VanillaOptionBinder.vanillaText("options.video.preferences.header"), columns = 2, compact = true) {
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.video_chunks"), compact = true) {
+			bindList(this, videoChunkSpecs(opts, host), opts)
+		}
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.video_environment"), compact = true) {
+			bindList(this, videoEnvironmentSpecs(opts, host), opts)
+		}
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.video_details"), compact = true) {
+			bindList(this, videoDetailSpecs(opts, host), opts)
+		}
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.video_textures"), compact = true) {
+			bindList(this, videoTextureSpecs(opts, host), opts)
+		}
+		root.section(header = VanillaOptionBinder.vanillaText("options.video.preferences.header"), compact = true) {
 			bindList(this, videoPreferenceSpecs(opts), opts)
 		}
 	}
 
 	private fun buildSoundTab(root: UiBuilder, host: OptionsActionHost) {
 		val opts = host.options
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.sound_master"), columns = 2, compact = true) {
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.sound_master"), compact = true) {
 			bindList(this, soundMasterSpecs(opts), opts)
 		}
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.sound_channels"), columns = 2, compact = true) {
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.sound_channels"), compact = true) {
 			bindList(this, soundChannelSpecs(opts), opts)
 		}
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.sound_music"), columns = 2, compact = true) {
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.sound_music"), compact = true) {
 			bindList(this, soundMusicSpecs(opts), opts)
 		}
 	}
 
 	private fun buildControlsTab(root: UiBuilder, host: OptionsActionHost) {
 		val opts = host.options
-		root.section(header = VanillaOptionBinder.vanillaText("options.mouse_settings.title"), columns = 2, compact = true) {
+		root.section(header = VanillaOptionBinder.vanillaText("options.mouse_settings.title"), compact = true) {
 			bindList(this, mouseSpecs(opts), opts)
 		}
-		root.section(header = VanillaOptionBinder.vanillaText("controls.title"), columns = 2, compact = true) {
+		root.section(header = VanillaOptionBinder.vanillaText("controls.title"), compact = true) {
 			bindList(this, controlsSpecs(opts), opts)
 			navRow(
 				title = VanillaOptionBinder.vanillaText("controls.keybinds.title"),
 				icon = UiIcon.KEYBOARD,
 				iconBg = ThemeManager.current.accent,
-				fullSpan = true,
 			) { host.selectTab(OptionsTab.KEYBINDS) }
 		}
 	}
@@ -230,49 +250,55 @@ object OptionsSectionBuilders {
 
 	private fun buildSkinTab(root: UiBuilder, host: OptionsActionHost) {
 		val opts = host.options
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.skin_parts"), columns = 2, compact = true) {
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.skin_parts"), compact = true) {
 			for (part in PlayerModelPart.entries) {
 				control(createSkinPartSwitch(part, opts))
 			}
 		}
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.skin_hand"), columns = 2, compact = true) {
-			VanillaOptionBinder.bindInto(this, opts.mainHand(), opts, compactCell = true) { opts.broadcastOptions() }
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.skin_hand"), compact = true) {
+			VanillaOptionBinder.bindInto(this, opts.mainHand(), opts) { opts.broadcastOptions() }
 		}
 	}
 
 	private fun buildChatTab(root: UiBuilder, host: OptionsActionHost) {
 		val opts = host.options
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.chat_general"), columns = 2, compact = true) {
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.chat_general"), compact = true) {
 			bindList(this, chatGeneralSpecs(opts), opts)
 		}
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.chat_layout"), columns = 2, compact = true) {
-			bindList(this, chatLayoutSpecs(opts), opts)
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.chat_layout"), compact = true) {
+			bindList(this, chatOpacitySpecs(opts), opts)
 		}
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.chat_safety"), columns = 2, compact = true) {
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.chat_dimensions"), compact = true) {
+			bindList(this, chatDimensionSpecs(opts), opts)
+		}
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.chat_safety"), compact = true) {
 			bindList(this, chatSafetySpecs(opts), opts)
 		}
 	}
 
 	private fun buildAccessibilityTab(root: UiBuilder, host: OptionsActionHost) {
 		val opts = host.options
-		root.section(header = VanillaOptionBinder.vanillaText("options.font.title"), columns = 2, compact = true) {
+		root.section(header = VanillaOptionBinder.vanillaText("options.font.title"), compact = true) {
 			bindList(this, fontSpecs(opts), opts)
 		}
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.accessibility_assist"), columns = 2, compact = true) {
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.accessibility_assist"), compact = true) {
 			bindList(this, accessibilityAssistSpecs(opts), opts)
 		}
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.accessibility_comfort"), columns = 2, compact = true) {
-			bindList(this, accessibilityComfortSpecs(opts), opts)
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.accessibility_comfort"), compact = true) {
+			bindList(this, accessibilityScaleSpecs(opts), opts)
+		}
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.accessibility_effects"), compact = true) {
+			bindList(this, accessibilityEffectSpecs(opts), opts)
 		}
 	}
 
 	private fun buildOnlineTab(root: UiBuilder, host: OptionsActionHost) {
 		val opts = host.options
-		root.section(header = VanillaOptionBinder.vanillaText("options.online.title"), columns = 2, compact = true) {
-			VanillaOptionBinder.bindInto(this, opts.allowServerListing(), opts, compactCell = true)
-			VanillaOptionBinder.bindInto(this, opts.realmsNotifications(), opts, compactCell = true)
-			VanillaOptionBinder.bindInto(this, opts.sharePresence(), opts, compactCell = true)
-			VanillaOptionBinder.bindInto(this, opts.inGameNotification(), opts, compactCell = true)
+		root.section(header = VanillaOptionBinder.vanillaText("options.online.title"), compact = true) {
+			VanillaOptionBinder.bindInto(this, opts.allowServerListing(), opts)
+			VanillaOptionBinder.bindInto(this, opts.realmsNotifications(), opts)
+			VanillaOptionBinder.bindInto(this, opts.sharePresence(), opts)
+			VanillaOptionBinder.bindInto(this, opts.inGameNotification(), opts)
 		}
 	}
 
@@ -291,32 +317,44 @@ object OptionsSectionBuilders {
 		}
 	}
 
-	private fun videoDisplaySpecs(opts: Options, host: OptionsActionHost): List<BoundOptionSpec<*>> = listOf(
+	private fun videoWindowSpecs(opts: Options): List<BoundOptionSpec<*>> = listOf(
 		BoundOptionSpec(opts.fullscreen()),
 		BoundOptionSpec(opts.exclusiveFullscreen()),
+		BoundOptionSpec(opts.guiScale()),
+		BoundOptionSpec(opts.gamma()),
+	)
+
+	private fun videoPerformanceSpecs(opts: Options, host: OptionsActionHost): List<BoundOptionSpec<*>> = listOf(
 		BoundOptionSpec(opts.enableVsync()),
 		BoundOptionSpec(opts.framerateLimit()),
 		BoundOptionSpec(opts.inactivityFpsLimit()),
-		BoundOptionSpec(opts.guiScale()),
-		BoundOptionSpec(opts.gamma()),
 		BoundOptionSpec(opts.preferredGraphicsBackend()) { host.requestRebuild() },
 	)
 
-	private fun videoQualitySpecs(opts: Options, host: OptionsActionHost): List<BoundOptionSpec<*>> = listOf(
+	private fun videoChunkSpecs(opts: Options, host: OptionsActionHost): List<BoundOptionSpec<*>> = listOf(
 		BoundOptionSpec(opts.graphicsPreset()) { host.requestRebuild() },
 		qualitySpec(opts.renderDistance(), opts, host),
 		qualitySpec(opts.simulationDistance(), opts, host),
 		qualitySpec(opts.prioritizeChunkUpdates(), opts, host),
-		qualitySpec(opts.biomeBlendRadius(), opts, host),
+	)
+
+	private fun videoEnvironmentSpecs(opts: Options, host: OptionsActionHost): List<BoundOptionSpec<*>> = listOf(
 		qualitySpec(opts.ambientOcclusion(), opts, host),
+		qualitySpec(opts.biomeBlendRadius(), opts, host),
 		qualitySpec(opts.cloudStatus(), opts, host),
 		qualitySpec(opts.cloudRange(), opts, host),
 		qualitySpec(opts.weatherRadius(), opts, host),
 		qualitySpec(opts.particles(), opts, host),
+	)
+
+	private fun videoDetailSpecs(opts: Options, host: OptionsActionHost): List<BoundOptionSpec<*>> = listOf(
 		qualitySpec(opts.cutoutLeaves(), opts, host),
 		qualitySpec(opts.improvedTransparency(), opts, host),
 		qualitySpec(opts.entityShadows(), opts, host),
 		qualitySpec(opts.entityDistanceScaling(), opts, host),
+	)
+
+	private fun videoTextureSpecs(opts: Options, host: OptionsActionHost): List<BoundOptionSpec<*>> = listOf(
 		qualitySpec(opts.mipmapLevels(), opts, host),
 		qualitySpec(opts.textureFiltering(), opts, host),
 		qualitySpec(opts.maxAnisotropyBit(), opts, host),
@@ -375,11 +413,14 @@ object OptionsSectionBuilders {
 		BoundOptionSpec(opts.saveChatDrafts()),
 	)
 
-	private fun chatLayoutSpecs(opts: Options): List<BoundOptionSpec<*>> = listOf(
+	private fun chatOpacitySpecs(opts: Options): List<BoundOptionSpec<*>> = listOf(
 		BoundOptionSpec(opts.chatOpacity()),
 		BoundOptionSpec(opts.textBackgroundOpacity()),
 		BoundOptionSpec(opts.chatScale()),
 		BoundOptionSpec(opts.chatLineSpacing()),
+	)
+
+	private fun chatDimensionSpecs(opts: Options): List<BoundOptionSpec<*>> = listOf(
 		BoundOptionSpec(opts.chatWidth()),
 		BoundOptionSpec(opts.chatHeightFocused()),
 		BoundOptionSpec(opts.chatHeightUnfocused()),
@@ -408,19 +449,22 @@ object OptionsSectionBuilders {
 		BoundOptionSpec(opts.notificationDisplayTime()),
 	)
 
-	private fun accessibilityComfortSpecs(opts: Options): List<BoundOptionSpec<*>> = listOf(
+	private fun accessibilityScaleSpecs(opts: Options): List<BoundOptionSpec<*>> = listOf(
 		BoundOptionSpec(opts.bobView()),
 		BoundOptionSpec(opts.screenEffectScale()),
 		BoundOptionSpec(opts.fovEffectScale()),
 		BoundOptionSpec(opts.darknessEffectScale()),
 		BoundOptionSpec(opts.damageTiltStrength()),
+		BoundOptionSpec(opts.rotateWithMinecart()),
+	)
+
+	private fun accessibilityEffectSpecs(opts: Options): List<BoundOptionSpec<*>> = listOf(
 		BoundOptionSpec(opts.glintSpeed()),
 		BoundOptionSpec(opts.glintStrength()),
 		BoundOptionSpec(opts.hideLightningFlash()),
 		BoundOptionSpec(opts.darkMojangStudiosBackground()),
 		BoundOptionSpec(opts.panoramaSpeed()),
 		BoundOptionSpec(opts.hideSplashTexts()),
-		BoundOptionSpec(opts.rotateWithMinecart()),
 	)
 
 	private fun onlineSpecs(opts: Options): List<BoundOptionSpec<*>> = listOf(

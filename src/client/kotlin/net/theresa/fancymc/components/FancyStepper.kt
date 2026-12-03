@@ -56,12 +56,12 @@ class FancyStepper(
 		if (bounds.width <= 330f) {
 			return Rect(bounds.right - rightColW, y, rightColW, h)
 		}
-		// 宽单列下按选项内容紧凑收口，绝不把短文本拉成 240px 空洞巨框
-		var longestOptW = 36f
+		// 单列下按选项内容自然紧凑收口右对齐，精巧克制不拉成空洞巨框
+		var longestOptW = 34f
 		for (opt in options) {
 			longestOptW = maxOf(longestOptW, FancyButton.estimateBodyWidth(opt))
 		}
-		val naturalW = (longestOptW + ARROW_ZONE_W * 2f + 22f).coerceIn(112f, rightColW)
+		val naturalW = (longestOptW + ARROW_ZONE_W * 2f + 22f).coerceIn(104f, minOf(164f, rightColW))
 		return Rect(bounds.right - naturalW, y, naturalW, h)
 	}
 

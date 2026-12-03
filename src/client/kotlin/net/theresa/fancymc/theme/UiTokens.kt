@@ -94,15 +94,16 @@ object UiTokens {
 	}
 
 	fun formRightColWidth(availableWidth: Float): Float {
-		// 超紧凑双列格（<= 225px，如 1600×900@3x）：给左标题与右控件精确平衡空间
+		// 超紧凑双列格（<= 225px）：给左标题与右控件精确平衡空间
 		if (availableWidth <= 225f) {
 			return (availableWidth * 0.58f).coerceIn(96f, 130f).coerceAtMost((availableWidth - 48f).coerceAtLeast(82f))
 		}
-		// 标准双列单元格（225..330px，如 1920×1080@3x / 2560×1361@3x）
+		// 标准双列单元格（225..330px）
 		if (availableWidth <= 330f) {
 			return (availableWidth * 0.54f).coerceIn(112f, 162f).coerceAtMost((availableWidth - 62f).coerceAtLeast(92f))
 		}
-		return (availableWidth * 0.56f).coerceIn(136f, 240f).coerceAtMost((availableWidth - 76f).coerceAtLeast(96f))
+		// 现代桌面标准单列聚焦表单：右栏控制在 48%（上限 212px），避免宽屏下把控件拉成空洞巨条
+		return (availableWidth * 0.48f).coerceIn(144f, 212f).coerceAtMost((availableWidth - 88f).coerceAtLeast(96f))
 	}
 
 	/**

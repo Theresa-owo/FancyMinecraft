@@ -104,11 +104,11 @@ class FancyGroupedSection(
 	private fun effectiveColumns(availableWidth: Float): Int =
 		if (columns >= 2 && availableWidth >= minTwoColumnWidth) 2 else 1
 
-	private fun effectivePadX(): Float = if (compact) 8.5f else UiTokens.CARD_PAD_X
-	private fun effectiveRowPadY(): Float = if (compact) 3.5f else UiTokens.CARD_ROW_PAD_Y
-	private fun effectiveOuterPadY(): Float = if (compact) 2f else UiTokens.CARD_OUTER_PAD_Y
-	private fun effectiveNavRowH(): Float = if (compact) 25f else UiTokens.NAV_ROW_H
-	private fun effectiveHeaderGap(): Float = if (compact) 4f else UiTokens.SECTION_HEADER_GAP
+	private fun effectivePadX(): Float = if (compact) (if (columns >= 2) 8.5f else 12f) else UiTokens.CARD_PAD_X
+	private fun effectiveRowPadY(): Float = if (compact) (if (columns >= 2) 3.5f else 5.2f) else UiTokens.CARD_ROW_PAD_Y
+	private fun effectiveOuterPadY(): Float = if (compact) (if (columns >= 2) 2f else 3f) else UiTokens.CARD_OUTER_PAD_Y
+	private fun effectiveNavRowH(): Float = if (compact) (if (columns >= 2) 25f else 30f) else UiTokens.NAV_ROW_H
+	private fun effectiveHeaderGap(): Float = if (compact) 5f else UiTokens.SECTION_HEADER_GAP
 
 	private fun visibleRows(): List<RowEntry> =
 		rows.filter { it.kind != RowEntry.Kind.CONTROL || (it.node?.visible == true) }

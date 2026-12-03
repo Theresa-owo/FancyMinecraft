@@ -985,13 +985,13 @@ class UiCoreTest {
 				wellLum < cardLum && cardLum < raisedLum && raisedLum < popLum,
 				"${dark.id} 必须满足 Lighter = Closer 景深定律: well=$wellLum, card=$cardLum, raised=$raisedLum, pop=$popLum",
 			)
+			// 深色与午夜主题均严格保持纯净中性暗灰/黑曜石（绝不偏蓝，|B - R| <= 6）
+			for (surface in listOf(dark.windowBg, dark.cardBg, dark.controlSurface, dark.segmentThumb, dark.popoverBg)) {
+				val blueCast = kotlin.math.abs(ColorUtil.blue(surface) - ColorUtil.red(surface))
+				assertTrue(blueCast <= 6, "${dark.id} 应保持纯净中性暗灰/黑曜石而非发蓝: color=0x${Integer.toHexString(surface)}, |B-R|=$blueCast")
+			}
 		}
-		// 深色主题（DARK）严格保持纯净中性深炭灰（零明显蓝偏，|B - R| <= 6），午夜主题（MIDNIGHT）保留深海夜蓝特色
-		for (surface in listOf(UiTheme.DARK.windowBg, UiTheme.DARK.cardBg, UiTheme.DARK.controlSurface, UiTheme.DARK.popoverBg)) {
-			val blueCast = kotlin.math.abs(ColorUtil.blue(surface) - ColorUtil.red(surface))
-			assertTrue(blueCast <= 6, "UiTheme.DARK 应保持纯净中性深炭灰而非发蓝: color=0x${Integer.toHexString(surface)}, |B-R|=$blueCast")
-		}
-		assertTrue(ColorUtil.blue(UiTheme.MIDNIGHT.cardBg) > ColorUtil.red(UiTheme.MIDNIGHT.cardBg), "MIDNIGHT 午夜主题保留冷蓝深海调性")
+		assertTrue(ColorUtil.luminance(UiTheme.MIDNIGHT.cardBg) < ColorUtil.luminance(UiTheme.DARK.cardBg), "午夜主题整体明度应深邃于深色主题")
 	}
 
 	@Test
