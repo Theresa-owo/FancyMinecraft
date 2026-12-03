@@ -23,7 +23,6 @@ import net.theresa.fancymc.core.Rect
 import net.theresa.fancymc.core.UiContext
 import net.theresa.fancymc.core.UiNode
 import net.theresa.fancymc.feature.FeatureHost
-import net.theresa.fancymc.hub.FancyManagerScreen
 import net.theresa.fancymc.hub.personalization.PersonalizationRegistry
 import net.theresa.fancymc.i18n.I18n
 import net.theresa.fancymc.render.ColorUtil
@@ -83,11 +82,11 @@ class FancyTitleScreen : FancyScreenBase(Component.translatable("narrator.screen
 		}
 
 		override fun navigateToFeature(featureId: String) {
-			minecraft.gui.setScreen(FancyManagerScreen(this@FancyTitleScreen))
+			GuiTakeoverRouter.openManagerScreen(this@FancyTitleScreen)
 		}
 
 		override fun navigateToPersonalization() {
-			minecraft.gui.setScreen(FancyManagerScreen(this@FancyTitleScreen))
+			GuiTakeoverRouter.openManagerScreen(this@FancyTitleScreen)
 		}
 	}
 
@@ -160,7 +159,7 @@ class FancyTitleScreen : FancyScreenBase(Component.translatable("narrator.screen
 			icon = UiIcon.SPARKLE,
 			accentIcon = true,
 		) {
-			minecraft.gui.setScreen(FancyManagerScreen(this))
+			GuiTakeoverRouter.openManagerScreen(this)
 		}
 
 		languageBtn = TitleDockIconButton(
@@ -196,7 +195,7 @@ class FancyTitleScreen : FancyScreenBase(Component.translatable("narrator.screen
 			icon = UiIcon.SPARKLE,
 			accentTint = true,
 		) {
-			minecraft.gui.setScreen(FancyManagerScreen(this))
+			GuiTakeoverRouter.openManagerScreen(this)
 		}.apply {
 			tooltip = I18n.tr("key.fancyminecraft.open_manager")
 		}

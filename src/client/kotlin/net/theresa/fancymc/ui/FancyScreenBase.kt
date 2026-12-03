@@ -53,6 +53,12 @@ abstract class FancyScreenBase(
 	/** 控制该屏幕处于菜单背景时是否绘制原版旋转 3D 全景。 */
 	protected open fun renderPanoramaWhenOutOfLevel(): Boolean = true
 
+	/** 控制哪些鼠标按键会被路由至 [onContentMouseClicked]（默认仅左键，管理页可扩展右键与侧键）。 */
+	protected open fun acceptMouseButton(button: Int): Boolean = UiInput.isLeftButton(button)
+
+	/** 每帧渲染前钩子（位于主题更新之后、内容绘制之前，适合执行延迟页面重建等逻辑）。 */
+	protected open fun onBeforeRenderContent(dt: Float, reducedMotion: Boolean) {}
+
 	override fun isBlurOverrideActive(): Boolean = blurActive && FancyConfig.blurEnabled
 
 	override fun getDynamicBlurStrength(): Int =
@@ -150,6 +156,7 @@ abstract class FancyScreenBase(
 		val reduced = FancyConfig.reducedMotion
 
 		ThemeManager.update(dt, reduced)
+		onBeforeRenderContent(dt, reduced)
 		val openP = openSpring.update(dt, reduced).coerceIn(0f, 1.06f)
 		if (closing && openP <= 0.06f) {
 			finishCloseImmediately()
@@ -199,14 +206,16 @@ abstract class FancyScreenBase(
 			focusedNode = ctx.focusedNode
 			return handled
 		}
-		if (!UiInput.isLeftButton(button)) return super.mouseClicked(event, isDoubleClick)
+		if (!acceptMouseButton(button)) return super.mouseClicked(event, isDoubleClick)
 
 		if (onContentMouseClicked(ctx, mouseX, mouseY, button)) {
 			focusedNode = ctx.focusedNode
 			return true
 		}
-		ctx.clearFocus()
-		focusedNode = null
+		if (UiInput.isLeftButton(button)) {
+			ctx.clearFocus()
+			focusedNode = null
+		}
 		return true
 	}
 

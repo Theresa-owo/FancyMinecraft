@@ -17,6 +17,7 @@ import net.theresa.fancymc.font.HdTextPipeline
 import net.theresa.fancymc.hub.FancyHudHost
 import net.theresa.fancymc.hub.FancyManagerScreen
 import net.theresa.fancymc.render.UiShaders
+import net.theresa.fancymc.ui.GuiTakeoverRouter
 import org.slf4j.LoggerFactory
 
 /**
@@ -46,7 +47,8 @@ object FancyMinecraftClient : ClientModInitializer {
 		FancyConfig.load(Minecraft.getInstance().gameDirectory.toPath())
 		FancyConfig.applyToRuntime()
 
-		// 4. 初始化所有子功能引擎（如 4-Phase 高清字体引擎）
+		// 4. 初始化所有子功能引擎并绑定管理系统界面工厂
+		GuiTakeoverRouter.setManagerScreenFactory { parent -> FancyManagerScreen(parent) }
 		FeatureRegistry.initializeAll()
 
 		// 5. 注册打开管理界面热键、命令与统一 HUD 宿主

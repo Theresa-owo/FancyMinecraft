@@ -5,17 +5,14 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
-import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
 import net.theresa.fancymc.animation.AnimatedFloat
 import net.theresa.fancymc.animation.SpringFloat
 import net.theresa.fancymc.components.ToastManager
 import net.theresa.fancymc.config.FancyConfig
 import net.theresa.fancymc.config.WindowMaterial
-import net.theresa.fancymc.core.OverlayManager
 import net.theresa.fancymc.core.UiContext
 import net.theresa.fancymc.core.UiInput
-import net.theresa.fancymc.core.UiNode
 import net.theresa.fancymc.dsl.UiBuilder
 import net.theresa.fancymc.feature.FeatureHost
 import net.theresa.fancymc.feature.FeatureRegistry
@@ -23,44 +20,29 @@ import net.theresa.fancymc.hub.personalization.PersonalizationRegistry
 import net.theresa.fancymc.i18n.I18n
 import net.theresa.fancymc.layout.Column
 import net.theresa.fancymc.layout.ScrollContainer
-import net.theresa.fancymc.render.BackdropBlurManager
-import net.theresa.fancymc.render.Blaze3DUiRenderer
 import net.theresa.fancymc.render.ColorUtil
-import net.theresa.fancymc.render.ScreenBlurProvider
-import net.theresa.fancymc.theme.ThemeManager
 import net.theresa.fancymc.theme.UiTokens
+import net.theresa.fancymc.ui.FancyScreenBase
 import kotlin.math.abs
 
 /**
  * FancyMinecraft 解耦式多级功能管理系统主页面。
  *
- * 仅承担顶层窗口容器壳、导航栈动效、模糊源生命周期与事件分发职责，完全不硬编码任何具体游戏功能：
- * - 左侧栏收敛为一级领域导航（[HubSidebar]）；
- * - 顶栏支持返回按钮与可点击多级面包屑（[HubTopbar]）；
- * - 主内容区依托不可变 [HubNavStack] 支持无限深度 `FeaturePage` 钻取、水平 Push/Pop 过渡与鼠标侧键/键盘返回。
+ * 复用 [FancyScreenBase] 的窗口生命周期、局部毛玻璃挂载、双向开合弹簧与顶层浮窗托管，
+ * 自身只专注多级导航栈（[HubNavStack]）、页面缓存与 `HubSidebar / HubTopbar / Content` 三区协同。
  */
 class FancyManagerScreen @JvmOverloads constructor(
-	private val parentScreen: Screen? = null,
+	parentScreen: Screen? = null,
 	initialRoute: HubRoute = HubRoute.Overview,
-) : Screen(Component.literal(I18n.tr("fancyminecraft.app.title"))), ScreenBlurProvider {
-
-	private val overlays = OverlayManager()
-	private val toasts = ToastManager.global
-	private var focusedNode: UiNode? = null
+) : FancyScreenBase(Component.literal(I18n.tr("fancyminecraft.app.title")), parentScreen) {
 
 	private var navStack: HubNavStack = HubNavStack.initial(initialRoute)
 	private var layout: HubLayout = HubLayout.EMPTY
-	private var blurActive: Boolean = false
-	private var latestBlurTarget: Int = 68
-	private var closing: Boolean = false
 	private var pagesDirty: Boolean = false
-	private var lastFrameNanos: Long = System.nanoTime()
 
-	private val openSpring = SpringFloat.snappy(0.05f).apply { setTarget(1f) }
 	private val pageSlideXSpring = SpringFloat.snappy(0f)
 	private val pageSlideYSpring = SpringFloat.snappy(0f)
 	private val pageFadeSpring = SpringFloat.snappy(1f)
-	private val modalDepthSpring = SpringFloat.smooth(0f)
 	private val topbarScrollAnim = AnimatedFloat(0f, 14f)
 
 	private val pageScrolls = LinkedHashMap<HubRoute, ScrollContainer>()
@@ -150,22 +132,12 @@ class FancyManagerScreen @JvmOverloads constructor(
 		onBreadcrumbClick = { idx -> popToBreadcrumb(idx) },
 	)
 
-	override fun isBlurOverrideActive(): Boolean = blurActive && FancyConfig.blurEnabled
+	override fun isPauseScreen(): Boolean = false
 
-	override fun getDynamicBlurStrength(): Int =
-		if (isBlurOverrideActive()) latestBlurTarget.coerceIn(0, 100) else 0
+	override fun acceptMouseButton(button: Int): Boolean =
+		UiInput.isLeftButton(button) || UiInput.isRightButton(button) || UiInput.isBackButton(button)
 
-	override fun init() {
-		super.init()
-		blurActive = true
-		closing = false
-		latestBlurTarget = if (FancyConfig.blurEnabled) FancyConfig.blurStrength else 0
-		BackdropBlurManager.attachScreenBlurProvider(this)
-
-		openSpring.snap(0.88f)
-		openSpring.setTarget(1f)
-		lastFrameNanos = System.nanoTime()
-
+	override fun onInitContent() {
 		// 校验初始导航栈有效性，若目标功能已被注销则优雅回退至总览页
 		val cur = navStack.current
 		if (cur is HubRoute.FeatureDetail && FeatureRegistry.findById(cur.featureId) == null) {
@@ -174,42 +146,26 @@ class FancyManagerScreen @JvmOverloads constructor(
 		sidebar.setActiveRoot(navStack.sidebarRoute())
 
 		rebuildAllPages()
-		recomputeLayout()
+		onLayoutContent()
 	}
 
-	override fun resize(width: Int, height: Int) {
-		super.resize(width, height)
-		recomputeLayout()
-	}
-
-	override fun onClose() {
-		if (FancyConfig.reducedMotion) {
-			finishCloseImmediately()
-			return
-		}
-		if (!closing) {
-			closing = true
-			overlays.dismissPopup()
-			openSpring.setTarget(0f)
-			FancyConfig.syncFromRuntimeAndSave()
-		}
-	}
-
-	private fun finishCloseImmediately() {
-		closing = true
-		blurActive = false
-		BackdropBlurManager.detachScreenBlurProvider(this)
-		overlays.dismissPopup(immediate = true)
+	override fun onBeforeClose() {
 		FancyConfig.syncFromRuntimeAndSave()
-		minecraft.gui.setScreen(parentScreen)
 	}
 
-	override fun removed() {
-		blurActive = false
-		BackdropBlurManager.detachScreenBlurProvider(this)
-		toasts.anchorBounds = null
-		overlays.dismissPopup(immediate = true)
-		super.removed()
+	override fun onLayoutContent() {
+		layout = HubLayout.compute(width, height)
+		toasts.anchorBounds = layout.toastAnchorRect
+		sidebar.updateLayout(layout)
+		topbar.layout(layout.topbarRect)
+		layoutPages()
+	}
+
+	override fun onBeforeRenderContent(dt: Float, reducedMotion: Boolean) {
+		if (pagesDirty) {
+			rebuildAllPages()
+			onLayoutContent()
+		}
 	}
 
 	private fun rootOrder(route: HubRoute): Int = when (route) {
@@ -395,14 +351,6 @@ class FancyManagerScreen @JvmOverloads constructor(
 		return getOrBuildPage(currentRoute)
 	}
 
-	private fun recomputeLayout() {
-		layout = HubLayout.compute(width, height)
-		toasts.anchorBounds = layout.toastAnchorRect
-		sidebar.updateLayout(layout)
-		topbar.layout(layout.topbarRect)
-		layoutPages()
-	}
-
 	private fun layoutPages() {
 		if (layout.contentViewportRect.isEmpty) return
 		for (scroll in pageScrolls.values) {
@@ -413,82 +361,22 @@ class FancyManagerScreen @JvmOverloads constructor(
 		globalSearchScroll?.layout(layout.contentViewportRect)
 	}
 
-	private fun stepDeltaSeconds(): Float {
-		val now = System.nanoTime()
-		val dt = ((now - lastFrameNanos) / 1_000_000_000.0).toFloat().coerceIn(0.001f, 0.05f)
-		lastFrameNanos = now
-		return dt
-	}
+	override fun onRenderContent(
+		gui: GuiGraphicsExtractor,
+		ctx: UiContext,
+		openProgress: Float,
+		alphaMul: Float,
+		modalDepth: Float,
+		partialTick: Float,
+	) {
+		val renderer = ctx.renderer
+		val t = ctx.theme
+		val dt = ctx.deltaSeconds
+		val reduced = ctx.reducedMotion
 
-	private fun createInteractionContext(): UiContext = UiContext(
-		rendererOrNull = null,
-		theme = ThemeManager.current,
-		overlays = overlays,
-		toasts = toasts,
-		deltaSeconds = 0.016f,
-		mouseX = minecraft.mouseHandler.xpos() * width / minecraft.window.screenWidth.coerceAtLeast(1),
-		mouseY = minecraft.mouseHandler.ypos() * height / minecraft.window.screenHeight.coerceAtLeast(1),
-		screenWidth = width,
-		screenHeight = height,
-		reducedMotion = FancyConfig.reducedMotion,
-		pointerAllowed = !overlays.hasActivePopup && !closing,
-		focusedNode = focusedNode,
-	)
-
-	override fun extractBackground(gui: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) {
-		latestBlurTarget = if (FancyConfig.blurEnabled) FancyConfig.blurStrength else 0
-		blurActive = true
-		if (minecraft.level == null) {
-			extractPanorama(gui, partialTick)
-		}
-		if (FancyConfig.windowMaterial != WindowMaterial.SOLID && FancyConfig.blurEnabled && latestBlurTarget > 0) {
-			BackdropBlurManager.ensureTargetForMain(minecraft.window.width, minecraft.window.height)
-			extractBlurredBackground(gui)
-		}
-	}
-
-	override fun extractRenderState(gui: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, partialTick: Float) {
-		val dt = stepDeltaSeconds()
-		val reduced = FancyConfig.reducedMotion
-
-		ThemeManager.update(dt, reduced)
-		if (pagesDirty) {
-			rebuildAllPages()
-			recomputeLayout()
-		}
-
-		val openP = openSpring.update(dt, reduced).coerceIn(0f, 1.06f)
-		if (closing && openP <= 0.06f) {
-			finishCloseImmediately()
-			return
-		}
-		latestBlurTarget = if (FancyConfig.blurEnabled) FancyConfig.blurStrength else 0
-		blurActive = true
-
-		val renderer = Blaze3DUiRenderer(gui, minecraft.font)
-		val ctx = UiContext(
-			rendererOrNull = renderer,
-			theme = ThemeManager.current,
-			overlays = overlays,
-			toasts = toasts,
-			deltaSeconds = dt,
-			mouseX = mouseX.toDouble(),
-			mouseY = mouseY.toDouble(),
-			screenWidth = width,
-			screenHeight = height,
-			reducedMotion = reduced,
-			pointerAllowed = !overlays.hasActivePopup && !closing,
-			focusedNode = focusedNode,
-		)
-		overlays.beginFrame()
 		topbar.updateMetrics(minecraft.fps)
 
-		val t = ctx.theme
-		val alphaMul = openP.coerceIn(0f, 1f)
-		modalDepthSpring.setTarget(if (overlays.hasActivePopup) 1f else 0f)
-		val modalDepth = modalDepthSpring.update(dt, reduced).coerceIn(0f, 1f)
-		val scale = (0.94f + 0.06f * openP) * (1f - modalDepth * 0.016f)
-
+		val scale = (0.94f + 0.06f * openProgress) * (1f - modalDepth * 0.016f)
 		if (ColorUtil.alpha(t.backdrop) > 0) {
 			renderer.drawRect(0f, 0f, width.toFloat(), height.toFloat(), ColorUtil.multiplyAlpha(t.backdrop, alphaMul))
 		}
@@ -571,120 +459,43 @@ class FancyManagerScreen @JvmOverloads constructor(
 		)
 
 		renderer.popPose()
-
-		// 7. 顶层毛玻璃浮窗与右上角通知队列
-		focusedNode = ctx.focusedNode
-		overlays.render(ctx)
-		toasts.render(ctx)
 	}
 
-	override fun mouseClicked(event: MouseButtonEvent, isDoubleClick: Boolean): Boolean {
-		if (closing) return true
-		val mouseX = event.x
-		val mouseY = event.y
-		val button = event.button()
-		val ctx = createInteractionContext()
-
-		if (toasts.mouseClicked(mouseX, mouseY, button)) return true
-
-		if (overlays.hasActivePopup) {
-			val handled = overlays.mouseClicked(ctx, mouseX, mouseY, button)
-			focusedNode = ctx.focusedNode
-			return handled
-		}
-
+	override fun onContentMouseClicked(ctx: UiContext, mouseX: Double, mouseY: Double, button: Int): Boolean {
 		// 支持鼠标侧键 Back 快速返回上一级页面
 		if (UiInput.isBackButton(button) && navStack.canPop) {
 			featureHost.popPage()
 			return true
 		}
-
-		if (!UiInput.isLeftButton(button) && !UiInput.isRightButton(button)) {
-			return super.mouseClicked(event, isDoubleClick)
-		}
-
-		if (UiInput.isLeftButton(button) && topbar.mouseClicked(ctx, mouseX, mouseY, button)) {
-			focusedNode = ctx.focusedNode
-			return true
-		}
-
-		if (UiInput.isLeftButton(button) && sidebar.mouseClicked(ctx, mouseX, mouseY, button)) {
-			focusedNode = ctx.focusedNode
-			return true
-		}
-
-		if (activeScroll().mouseClicked(ctx, mouseX, mouseY, button)) {
-			focusedNode = ctx.focusedNode
-			return true
-		}
-
-		if (UiInput.isLeftButton(button)) {
-			ctx.clearFocus()
-			focusedNode = null
-		}
-		return true
+		if (UiInput.isLeftButton(button) && topbar.mouseClicked(ctx, mouseX, mouseY, button)) return true
+		if (UiInput.isLeftButton(button) && sidebar.mouseClicked(ctx, mouseX, mouseY, button)) return true
+		if (activeScroll().mouseClicked(ctx, mouseX, mouseY, button)) return true
+		return false
 	}
 
-	override fun mouseReleased(event: MouseButtonEvent): Boolean {
-		val mouseX = event.x
-		val mouseY = event.y
-		val button = event.button()
-		val ctx = createInteractionContext()
-
-		if (overlays.mouseReleased(ctx, mouseX, mouseY, button)) {
-			focusedNode = ctx.focusedNode
-			return true
-		}
-
+	override fun onContentMouseReleased(ctx: UiContext, mouseX: Double, mouseY: Double, button: Int): Boolean {
 		var handled = false
 		handled = topbar.mouseReleased(ctx, mouseX, mouseY, button) || handled
 		handled = sidebar.mouseReleased(ctx, mouseX, mouseY, button) || handled
 		handled = activeScroll().mouseReleased(ctx, mouseX, mouseY, button) || handled
-		focusedNode = ctx.focusedNode
-		return handled || super.mouseReleased(event)
+		return handled
 	}
 
-	override fun mouseDragged(event: MouseButtonEvent, dx: Double, dy: Double): Boolean {
-		val mouseX = event.x
-		val mouseY = event.y
-		val button = event.button()
-		val ctx = createInteractionContext()
+	override fun onContentMouseDragged(ctx: UiContext, mouseX: Double, mouseY: Double, button: Int, dx: Double, dy: Double): Boolean =
+		activeScroll().mouseDragged(ctx, mouseX, mouseY, button, dx, dy)
 
-		if (overlays.mouseDragged(ctx, mouseX, mouseY, button, dx, dy)) return true
-		if (activeScroll().mouseDragged(ctx, mouseX, mouseY, button, dx, dy)) return true
-		return super.mouseDragged(event, dx, dy)
-	}
-
-	override fun mouseScrolled(mouseX: Double, mouseY: Double, hAmount: Double, vAmount: Double): Boolean {
-		val ctx = createInteractionContext()
-		if (overlays.mouseScrolled(ctx, mouseX, mouseY, hAmount, vAmount)) return true
+	override fun onContentMouseScrolled(ctx: UiContext, mouseX: Double, mouseY: Double, hAmount: Double, vAmount: Double): Boolean {
 		if (sidebar.mouseScrolled(mouseX, mouseY, vAmount)) return true
-		if (layout.contentViewportRect.contains(mouseX, mouseY) && activeScroll().mouseScrolled(ctx, mouseX, mouseY, hAmount, vAmount)) {
-			return true
-		}
-		return super.mouseScrolled(mouseX, mouseY, hAmount, vAmount)
+		return layout.contentViewportRect.contains(mouseX, mouseY) &&
+			activeScroll().mouseScrolled(ctx, mouseX, mouseY, hAmount, vAmount)
 	}
 
-	override fun keyPressed(event: KeyEvent): Boolean {
-		val ctx = createInteractionContext()
-		if (overlays.keyPressed(ctx, event)) {
-			focusedNode = ctx.focusedNode
-			return true
-		}
-		if (topbar.keyPressed(ctx, event)) {
-			focusedNode = ctx.focusedNode
-			return true
-		}
-		if (sidebar.keyPressed(ctx, event)) {
-			focusedNode = ctx.focusedNode
-			return true
-		}
-		if (activeScroll().keyPressed(ctx, event)) {
-			focusedNode = ctx.focusedNode
-			return true
-		}
+	override fun onContentKeyPressed(ctx: UiContext, event: KeyEvent): Boolean {
+		if (topbar.keyPressed(ctx, event)) return true
+		if (sidebar.keyPressed(ctx, event)) return true
+		if (activeScroll().keyPressed(ctx, event)) return true
 		// 非输入焦点下支持 Alt + Left / Backspace 快捷返回上一层
-		if (focusedNode == null && navStack.canPop) {
+		if (ctx.focusedNode == null && navStack.canPop) {
 			val isAltLeft = event.hasAltDown() && (event.isLeft || event.key() == InputConstants.KEY_LEFT)
 			val isBackspace = event.key() == InputConstants.KEY_BACKSPACE
 			if (isAltLeft || isBackspace) {
@@ -692,26 +503,11 @@ class FancyManagerScreen @JvmOverloads constructor(
 				return true
 			}
 		}
-		if (event.isEscape) {
-			onClose()
-			return true
-		}
-		return super.keyPressed(event)
+		return false
 	}
 
-	override fun charTyped(event: CharacterEvent): Boolean {
-		val ctx = createInteractionContext()
-		if (overlays.charTyped(ctx, event)) return true
-		if (sidebar.charTyped(ctx, event)) {
-			focusedNode = ctx.focusedNode
-			return true
-		}
-		if (activeScroll().charTyped(ctx, event)) {
-			focusedNode = ctx.focusedNode
-			return true
-		}
-		return super.charTyped(event)
+	override fun onContentCharTyped(ctx: UiContext, event: CharacterEvent): Boolean {
+		if (sidebar.charTyped(ctx, event)) return true
+		return activeScroll().charTyped(ctx, event)
 	}
-
-	override fun isPauseScreen(): Boolean = false
 }

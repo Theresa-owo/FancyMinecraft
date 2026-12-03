@@ -34,11 +34,38 @@ object GuiTakeoverRouter {
 	@Volatile
 	private var globalEnabledSupplier: () -> Boolean = { false }
 
+	@Volatile
+	private var titleScreenReplacedSupplier: () -> Boolean = { false }
+
+	@Volatile
+	private var managerScreenFactory: ((Screen?) -> Screen)? = null
+
 	private val bypassDepth = ThreadLocal.withInitial { 0 }
 
 	/** 绑定全局接管总开关提供器（由 `VanillaGuiFeature` 在初始化时注入）。 */
 	fun setGlobalEnabledSupplier(supplier: () -> Boolean) {
 		globalEnabledSupplier = supplier
+	}
+
+	/** 绑定标题屏幕接管状态提供器，供原版回退入口 Mixin 无耦合查询。 */
+	fun setTitleScreenReplacedSupplier(supplier: () -> Boolean) {
+		titleScreenReplacedSupplier = supplier
+	}
+
+	/** 绑定管理系统主界面工厂，使 Mixin 与外围界面无需直接依赖具体 `FancyManagerScreen` 类。 */
+	fun setManagerScreenFactory(factory: (Screen?) -> Screen) {
+		managerScreenFactory = factory
+	}
+
+	/** 查询当前是否已接管标题屏幕（供原版回退按钮 Mixin 调用）。 */
+	@JvmStatic
+	fun isTitleScreenReplaced(): Boolean = titleScreenReplacedSupplier()
+
+	/** 通过注册的工厂打开管理系统界面。 */
+	@JvmStatic
+	fun openManagerScreen(parent: Screen?) {
+		val factory = managerScreenFactory ?: return
+		Minecraft.getInstance().gui.setScreen(factory(parent))
 	}
 
 	/** 注册一个界面接管适配器（同 ID 幂等替换）。 */

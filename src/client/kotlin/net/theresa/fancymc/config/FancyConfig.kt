@@ -6,7 +6,6 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import net.theresa.fancymc.feature.FeatureRegistry
-import net.theresa.fancymc.feature.font.NativeFontFeature
 import net.theresa.fancymc.theme.ThemeManager
 import java.nio.file.Files
 import java.nio.file.Path
@@ -64,6 +63,7 @@ enum class HintingMode {
  */
 object FancyConfig {
 	const val CURRENT_SCHEMA_VERSION: Int = 2
+	private const val LEGACY_NATIVE_FONT_FEATURE_ID: String = "native_font"
 
 	data class SystemData(
 		var themeId: String = "fancy_dark",
@@ -265,7 +265,7 @@ object FancyConfig {
 		copyField("overrideUniform", "overrideUniform")
 
 		if (fontNode.size() > 0) {
-			featMap[NativeFontFeature.ID] = fontNode
+			featMap[LEGACY_NATIVE_FONT_FEATURE_ID] = fontNode
 		}
 		return Data(CURRENT_SCHEMA_VERSION, sys, featMap)
 	}

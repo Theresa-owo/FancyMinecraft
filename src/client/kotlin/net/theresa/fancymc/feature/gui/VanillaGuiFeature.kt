@@ -68,6 +68,7 @@ object VanillaGuiFeature : FancyFeature {
 
 	override fun onInitialize() {
 		GuiTakeoverRouter.setGlobalEnabledSupplier { VanillaGuiConfig.enabled }
+		GuiTakeoverRouter.setTitleScreenReplacedSupplier { shouldReplaceTitleScreen() }
 		GuiTakeoverRouter.register(TitleScreenAdapter)
 	}
 
