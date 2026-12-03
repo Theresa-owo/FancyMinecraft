@@ -46,10 +46,10 @@ internal class OptionsSidebar(
 		val sidePad = UiTokens.SIDEBAR_PAD
 		val innerW = (sidebarRect.width - sidePad * 2f).coerceAtLeast(60f)
 		val compact = sidebarRect.height < 320f
-		navRowHeight = if (compact) 20f else 22f
-		navRowGap = if (compact) 1.5f else 2.5f
+		navRowHeight = if (compact) 17.5f else 21f
+		navRowGap = if (compact) 1.0f else 2.0f
 
-		val shortcutRowH = if (compact) 20f else 22f
+		val shortcutRowH = if (compact) 18.5f else 21f
 		val bottomY = sidebarRect.bottom - sidePad
 		fancyManagerRect = UiTokens.snapRectToPixels(sidebarRect.x + sidePad, bottomY - shortcutRowH, innerW, shortcutRowH)
 		resourcePacksRect = UiTokens.snapRectToPixels(sidebarRect.x + sidePad, fancyManagerRect.y - navRowGap - shortcutRowH, innerW, shortcutRowH)

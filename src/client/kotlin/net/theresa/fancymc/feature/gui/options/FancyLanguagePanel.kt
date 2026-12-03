@@ -67,8 +67,16 @@ object FancyLanguagePanel {
 		onLanguageApplied: (code: String, displayName: String) -> Unit,
 	): Int {
 		val allEntries = extractEntries(languageManager)
-		val filtered = LanguageFilter.filter(allEntries, query)
 		val activeCode = languageManager.selected
+		val filteredRaw = LanguageFilter.filter(allEntries, query)
+		// 未输入搜索词时将当前激活语言自动置顶至首位，打开即见当前选择
+		val filtered = if (query.isBlank()) {
+			val cur = filteredRaw.filter { it.code.equals(activeCode, ignoreCase = true) }
+			val rest = filteredRaw.filterNot { it.code.equals(activeCode, ignoreCase = true) }
+			cur + rest
+		} else {
+			filteredRaw
+		}
 
 		if (showMetadataFooter && query.isBlank()) {
 			target.addChild(

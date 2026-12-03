@@ -68,9 +68,9 @@ data class PauseScreenLayout(
 			val navWidth = (sw * 0.30f).coerceIn(156f, 212f)
 
 			val dockMarginBottom = when {
-				ultraCompactH -> 6f
-				compactH -> 10f
-				else -> 14f
+				ultraCompactH -> 26f
+				compactH -> 30f
+				else -> 34f
 			}
 			val dockY = (sh - dockMarginBottom - DOCK_HEIGHT).coerceAtLeast(8f)
 

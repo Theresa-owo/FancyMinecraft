@@ -28,6 +28,7 @@ data class KeyBindEntryData(
 	val displayName: String,
 	val keyCodeName: String,
 	val unbound: Boolean,
+	val isDefault: Boolean = false,
 )
 
 /**
@@ -61,7 +62,10 @@ object KeyBindConflictAnalyzer {
 		for (bucket in grouped.values) {
 			if (bucket.size <= 1) continue
 			for (item in bucket) {
-				val others = bucket.filter { it.id != item.id }.map { it.displayName }
+				// 严格对齐 MC 26.3 原版 KeyBindsList 规则：双方均为原版默认键时不视为冲突（如 F3+A/S/D 调试组合与移动键天然共存）
+				val others = bucket
+					.filter { other -> other.id != item.id && (!item.isDefault || !other.isDefault) }
+					.map { it.displayName }
 				if (others.isNotEmpty()) {
 					conflicts[item.id] = others
 				}
@@ -78,6 +82,7 @@ object KeyBindConflictAnalyzer {
 					displayName = Component.translatable(mapping.name).string,
 					keyCodeName = mapping.saveString(),
 					unbound = mapping.isUnbound,
+					isDefault = mapping.isDefault,
 				)
 			},
 		)

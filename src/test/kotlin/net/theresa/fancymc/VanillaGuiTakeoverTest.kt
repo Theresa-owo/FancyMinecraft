@@ -176,17 +176,21 @@ class VanillaGuiTakeoverTest {
 	@Test
 	fun keyBindConflictAnalyzerDetectsDuplicatesAndIgnoresUnboundKeys() {
 		val entries = listOf(
-			KeyBindEntryData("key.forward", "前进", "key.keyboard.w", unbound = false),
-			KeyBindEntryData("key.custom", "自定义冲刺", "key.keyboard.w", unbound = false),
-			KeyBindEntryData("key.jump", "跳跃", "key.keyboard.space", unbound = false),
-			KeyBindEntryData("key.unused1", "未绑定1", "key.keyboard.unknown", unbound = true),
-			KeyBindEntryData("key.unused2", "未绑定2", "key.keyboard.unknown", unbound = true),
+			KeyBindEntryData("key.forward", "前进", "key.keyboard.w", unbound = false, isDefault = true),
+			KeyBindEntryData("key.custom", "自定义冲刺", "key.keyboard.w", unbound = false, isDefault = false),
+			KeyBindEntryData("key.left", "向左移动", "key.keyboard.a", unbound = false, isDefault = true),
+			KeyBindEntryData("key.debug.reload", "调试重载", "key.keyboard.a", unbound = false, isDefault = true),
+			KeyBindEntryData("key.jump", "跳跃", "key.keyboard.space", unbound = false, isDefault = true),
+			KeyBindEntryData("key.unused1", "未绑定1", "key.keyboard.unknown", unbound = true, isDefault = false),
+			KeyBindEntryData("key.unused2", "未绑定2", "key.keyboard.unknown", unbound = true, isDefault = false),
 		)
 		val result = KeyBindConflictAnalyzer.analyzeEntries(entries)
 		assertEquals(2, result.totalConflictingBindings)
 		assertTrue(result.isConflicting("key.forward"))
 		assertEquals(listOf("自定义冲刺"), result.conflictingNames("key.forward"))
 		assertTrue(result.isConflicting("key.custom"))
+		assertFalse(result.isConflicting("key.left"), "原版默认共存键不得误报冲突")
+		assertFalse(result.isConflicting("key.debug.reload"), "原版默认共存键不得误报冲突")
 		assertFalse(result.isConflicting("key.jump"))
 		assertFalse(result.isConflicting("key.unused1"))
 		assertFalse(result.isConflicting("key.unused2"))
