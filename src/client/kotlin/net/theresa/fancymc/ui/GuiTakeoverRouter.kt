@@ -98,6 +98,24 @@ object GuiTakeoverRouter {
 	}
 
 	/**
+	 * 以异常兜底策略执行单条匹配与构造：任意步骤抛出异常时自动记录错误并透明返回原始对象。
+	 */
+	fun <T> safeResolve(
+		adapterId: String,
+		original: T,
+		matcher: () -> Boolean,
+		factory: () -> T,
+	): T {
+		val matched = runCatching(matcher)
+			.onFailure { LOGGER.error("GUI 接管适配器 {} 匹配检查失败，安全透传原版界面", adapterId, it) }
+			.getOrDefault(false)
+		if (!matched) return original
+		return runCatching(factory)
+			.onFailure { LOGGER.error("GUI 接管适配器 {} 构建失败，安全回退原版界面", adapterId, it) }
+			.getOrDefault(original)
+	}
+
+	/**
 	 * 拦截 `Gui.setScreen(Screen)` 入参并决定是否替换为 Fancy 接管界面。
 	 */
 	@JvmStatic
@@ -112,16 +130,14 @@ object GuiTakeoverRouter {
 		if (isDemo) return screen
 
 		for (adapter in adapters) {
-			val matched = runCatching { adapter.matches(screen) }
-				.onFailure { LOGGER.error("GUI 接管适配器 {} 匹配检查失败，安全透传原版界面", adapter.id, it) }
-				.getOrDefault(false)
-			if (matched) {
-				val replacement = runCatching { adapter.createReplacement(screen) }
-					.onFailure { LOGGER.error("GUI 接管适配器 {} 构建失败，安全回退原版界面 {}", adapter.id, screen.javaClass.simpleName, it) }
-					.getOrNull()
-				if (replacement != null) {
-					return replacement
-				}
+			val resolved = safeResolve(
+				adapterId = adapter.id,
+				original = screen,
+				matcher = { adapter.matches(screen) },
+				factory = { adapter.createReplacement(screen) },
+			)
+			if (resolved !== screen) {
+				return resolved
 			}
 		}
 		return screen

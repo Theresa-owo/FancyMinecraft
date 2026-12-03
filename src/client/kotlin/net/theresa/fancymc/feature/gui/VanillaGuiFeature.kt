@@ -10,6 +10,12 @@ import net.theresa.fancymc.feature.FeatureConfigCodec
 import net.theresa.fancymc.feature.FeatureHost
 import net.theresa.fancymc.feature.FeatureMeta
 import net.theresa.fancymc.feature.FeaturePage
+import net.theresa.fancymc.feature.gui.ingame.IngameTakeoverModule
+import net.theresa.fancymc.feature.gui.multiplayer.MultiplayerTakeoverModule
+import net.theresa.fancymc.feature.gui.options.OptionsTakeoverModule
+import net.theresa.fancymc.feature.gui.shared.GuiTakeoverModule
+import net.theresa.fancymc.feature.gui.system.SystemDialogsTakeoverModule
+import net.theresa.fancymc.feature.gui.worlds.WorldsTakeoverModule
 import net.theresa.fancymc.i18n.I18n
 import net.theresa.fancymc.render.UiIcon
 import net.theresa.fancymc.theme.ThemeManager
@@ -66,10 +72,24 @@ object VanillaGuiFeature : FancyFeature {
 
 	override fun configCodec(): FeatureConfigCodec = VanillaGuiConfig
 
+	/** 全量原版 GUI 接管五大领域插件模块清单。 */
+	val takeoverModules: List<GuiTakeoverModule> = listOf(
+		WorldsTakeoverModule,
+		OptionsTakeoverModule,
+		MultiplayerTakeoverModule,
+		IngameTakeoverModule,
+		SystemDialogsTakeoverModule,
+	)
+
 	override fun onInitialize() {
 		GuiTakeoverRouter.setGlobalEnabledSupplier { VanillaGuiConfig.enabled }
 		GuiTakeoverRouter.setTitleScreenReplacedSupplier { shouldReplaceTitleScreen() }
 		GuiTakeoverRouter.register(TitleScreenAdapter)
+		for (module in takeoverModules) {
+			for (adapter in module.createAdapters()) {
+				GuiTakeoverRouter.register(adapter)
+			}
+		}
 	}
 
 	override fun subPages(): List<FeaturePage> = listOf(
@@ -97,7 +117,7 @@ object VanillaGuiFeature : FancyFeature {
 			)
 		}
 
-		// 2. 二级子页面导航入口（钻入后形成：画面 / 界面 / 标题屏幕 三级面包屑）
+		// 2. 分域原版界面接管配置（标题屏幕专项子页 + 五大核心原版 GUI 域热开关）
 		root.section(
 			header = I18n.tr("fancyminecraft.feature.vanilla_gui.section.screens"),
 			footer = I18n.tr("fancyminecraft.feature.vanilla_gui.section.screens_footer"),
@@ -113,6 +133,56 @@ object VanillaGuiFeature : FancyFeature {
 			) {
 				host.pushSubPage(PAGE_TITLE_SCREEN)
 			}
+
+			switch(
+				label = I18n.tr("fancyminecraft.feature.vanilla_gui.replace_worlds"),
+				description = I18n.tr("fancyminecraft.feature.vanilla_gui.replace_worlds_desc"),
+				checked = VanillaGuiConfig.replaceWorldScreens,
+				onChanged = { on ->
+					VanillaGuiConfig.replaceWorldScreens = on
+					host.saveConfig()
+				},
+			)
+
+			switch(
+				label = I18n.tr("fancyminecraft.feature.vanilla_gui.replace_options"),
+				description = I18n.tr("fancyminecraft.feature.vanilla_gui.replace_options_desc"),
+				checked = VanillaGuiConfig.replaceOptionsScreens,
+				onChanged = { on ->
+					VanillaGuiConfig.replaceOptionsScreens = on
+					host.saveConfig()
+				},
+			)
+
+			switch(
+				label = I18n.tr("fancyminecraft.feature.vanilla_gui.replace_multiplayer"),
+				description = I18n.tr("fancyminecraft.feature.vanilla_gui.replace_multiplayer_desc"),
+				checked = VanillaGuiConfig.replaceMultiplayerScreens,
+				onChanged = { on ->
+					VanillaGuiConfig.replaceMultiplayerScreens = on
+					host.saveConfig()
+				},
+			)
+
+			switch(
+				label = I18n.tr("fancyminecraft.feature.vanilla_gui.replace_ingame"),
+				description = I18n.tr("fancyminecraft.feature.vanilla_gui.replace_ingame_desc"),
+				checked = VanillaGuiConfig.replaceIngameScreens,
+				onChanged = { on ->
+					VanillaGuiConfig.replaceIngameScreens = on
+					host.saveConfig()
+				},
+			)
+
+			switch(
+				label = I18n.tr("fancyminecraft.feature.vanilla_gui.replace_system"),
+				description = I18n.tr("fancyminecraft.feature.vanilla_gui.replace_system_desc"),
+				checked = VanillaGuiConfig.replaceSystemDialogs,
+				onChanged = { on ->
+					VanillaGuiConfig.replaceSystemDialogs = on
+					host.saveConfig()
+				},
+			)
 		}
 	}
 

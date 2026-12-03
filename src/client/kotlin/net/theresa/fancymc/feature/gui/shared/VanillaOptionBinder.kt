@@ -51,7 +51,7 @@ object VanillaOptionBinder {
 	}
 
 	/** 剥离原版 `GenericValueLabel` 拼出的 `"<标题>: <值>"` 或 `"<标题>：<值>"` 前缀。 */
-	internal fun stripCaptionPrefix(fullText: String, caption: String): String {
+	fun stripCaptionPrefix(fullText: String, caption: String): String {
 		if (caption.isEmpty()) return fullText.trim()
 		if (fullText.startsWith("$caption: ")) return fullText.removePrefix("$caption: ").trim()
 		if (fullText.startsWith("$caption:")) return fullText.removePrefix("$caption:").trim()
