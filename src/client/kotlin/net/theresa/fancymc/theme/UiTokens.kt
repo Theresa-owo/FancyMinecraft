@@ -140,14 +140,15 @@ object UiTokens {
 	) {
 		val mul = alphaMul.coerceIn(0f, 1f)
 		if (mul <= 0.02f || w <= 0f || h <= 0f) return
-		val contactA = ((if (theme.lightTheme) 12 else 26) * mul).toInt()
-		val ambientA = ((if (theme.lightTheme) 14 else 30) * mul).toInt()
+		// 通透微玻璃卡片使用极轻盈投影，避免底层暗影透过半透明卡片发乌发黑
+		val contactA = ((if (theme.lightTheme) 9 else 10) * mul).toInt()
+		val ambientA = ((if (theme.lightTheme) 11 else 12) * mul).toInt()
 		val rInner = (radius - 0.2f).coerceAtLeast(0.5f)
 		if (ambientA > 1) {
-			r.drawShadow(x + 0.15f, y + 1.45f, (w - 0.3f).coerceAtLeast(1f), h, rInner, 2.50f, ColorUtil.withAlpha(theme.shadow, ambientA))
+			r.drawShadow(x + 0.15f, y + 1.35f, (w - 0.3f).coerceAtLeast(1f), h, rInner, 2.35f, ColorUtil.withAlpha(theme.shadow, ambientA))
 		}
 		if (contactA > 1) {
-			r.drawShadow(x + 0.2f, y + 0.50f, (w - 0.4f).coerceAtLeast(1f), h, rInner, 0.95f, ColorUtil.withAlpha(theme.shadow, contactA))
+			r.drawShadow(x + 0.2f, y + 0.45f, (w - 0.4f).coerceAtLeast(1f), h, rInner, 0.90f, ColorUtil.withAlpha(theme.shadow, contactA))
 		}
 	}
 

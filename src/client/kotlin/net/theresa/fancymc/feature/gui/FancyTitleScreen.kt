@@ -2,6 +2,7 @@ package net.theresa.fancymc.feature.gui
 
 import com.mojang.realmsclient.RealmsMainScreen
 import net.fabricmc.loader.api.FabricLoader
+import net.fabricmc.loader.api.ModContainer
 import net.minecraft.SharedConstants
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.LogoRenderer
@@ -62,6 +63,9 @@ class FancyTitleScreen : FancyScreenBase(Component.translatable("narrator.screen
 	private var copyrightHovered = false
 	private val copyrightHoverAnim = AnimatedFloat(0f, UiTokens.HOVER_SPEED)
 	private var copyrightRect: Rect = Rect.EMPTY
+	private val cachedUserModCount: Int by lazy {
+		runCatching { countUserMods(FabricLoader.getInstance().allMods) }.getOrDefault(1)
+	}
 
 	private val popoverHost = object : FeatureHost {
 		override fun interactionContext(): UiContext = createInteractionContext()
@@ -287,21 +291,33 @@ class FancyTitleScreen : FancyScreenBase(Component.translatable("narrator.screen
 		val sw = width.toFloat()
 		val sh = height.toFloat()
 
-		// 1. 左缘两段超柔电影暗角渐变羽化（无矩形边界、无大色块，同时保障任意晴天全景下文字清澈）
-		val edgeAlpha = (if (t.lightTheme) 112f else 142f) * alphaMul
-		val midAlpha = (if (t.lightTheme) 48f else 66f) * alphaMul
+		// 1. 左缘四段非线性电影暗角渐变羽化（零矩形硬边、零局部灰晕圈，在纯白雪块/亮天空上稳定保清晰）
+		val a0 = ((if (t.lightTheme) 182f else 200f) * alphaMul).toInt().coerceIn(0, 255)
+		val a1 = ((if (t.lightTheme) 144f else 160f) * alphaMul).toInt().coerceIn(0, 255)
+		val a2 = ((if (t.lightTheme) 80f else 94f) * alphaMul).toInt().coerceIn(0, 255)
+		val a3 = ((if (t.lightTheme) 24f else 30f) * alphaMul).toInt().coerceIn(0, 255)
 		val scrimBase = 0x00070B14
-		val cLeft = scrimBase or (edgeAlpha.toInt().coerceIn(0, 255) shl 24)
-		val cMid = scrimBase or (midAlpha.toInt().coerceIn(0, 255) shl 24)
+		val c0 = scrimBase or (a0 shl 24)
+		val c1 = scrimBase or (a1 shl 24)
+		val c2 = scrimBase or (a2 shl 24)
+		val c3 = scrimBase or (a3 shl 24)
 		val cZero = scrimBase
-		val midX = layout.scrimWidth * 0.46f
-		r.drawGradientRect(0f, 0f, midX, sh, cLeft, cMid, cMid, cLeft)
-		r.drawGradientRect(midX, 0f, layout.scrimWidth - midX, sh, cMid, cZero, cZero, cMid)
+		val wScrim = layout.scrimWidth
+		val x1 = wScrim * 0.34f
+		val x2 = wScrim * 0.58f
+		val x3 = wScrim * 0.80f
+		r.drawGradientRect(0f, 0f, x1, sh, c0, c1, c1, c0)
+		r.drawGradientRect(x1, 0f, x2 - x1, sh, c1, c2, c2, c1)
+		r.drawGradientRect(x2, 0f, x3 - x2, sh, c2, c3, c3, c2)
+		r.drawGradientRect(x3, 0f, wScrim - x3, sh, c3, cZero, cZero, c3)
 
-		// 极柔底部地平线微晕，衬托无框底角纯文字与悬浮 Dock 的空间层次
-		val bottomH = 54f
-		val cBottom = scrimBase or ((56f * alphaMul).toInt().coerceIn(0, 255) shl 24)
-		r.drawGradientRect(0f, sh - bottomH, sw, bottomH, cZero, cZero, cBottom, cBottom)
+		// 极柔底部地平线两段微晕，衬托无框底角纯文字与悬浮 Dock 的清晰度
+		val bottomH = 64f
+		val bMidY = sh - bottomH * 0.42f
+		val cBottomMid = scrimBase or ((42f * alphaMul).toInt().coerceIn(0, 255) shl 24)
+		val cBottom = scrimBase or ((96f * alphaMul).toInt().coerceIn(0, 255) shl 24)
+		r.drawGradientRect(0f, sh - bottomH, sw, bottomH * 0.58f, cZero, cZero, cBottomMid, cBottomMid)
+		r.drawGradientRect(0f, bMidY, sw, sh - bMidY, cBottomMid, cBottomMid, cBottom, cBottom)
 
 		// 2. 左侧品牌区（左对齐缩放版原版高清立体 Logo + 紧贴右下角的标语，或极简矢量标题）
 		val enterSlideX = (1f - alphaMul) * -10f
@@ -383,7 +399,7 @@ class FancyTitleScreen : FancyScreenBase(Component.translatable("narrator.screen
 		}
 		r.popPose()
 
-		// 5. 右上角极简纯文字无框 FPS 微读数
+		// 5. 右上角极简纯文字无框 FPS 微读数（双层暗影防亮天空冲突，零黑晕圈）
 		if (VanillaGuiConfig.titleShowFpsBadge) {
 			val fps = minecraft.fps
 			val fpsText = I18n.tr("fancyminecraft.app.fps_badge", fps)
@@ -392,21 +408,23 @@ class FancyTitleScreen : FancyScreenBase(Component.translatable("narrator.screen
 			val fx = sw - 14f - textW
 			val fy = 12f
 			val dotCol = if (fps >= 120) t.success else ColorUtil.mix(t.accent, 0xFFFFFFFF.toInt(), 0.22f)
+			r.drawCircle(fx - 7f, fy + capH * 0.5f + 0.7f, 2.5f, ColorUtil.withAlpha(0xFF020617.toInt(), (120 * alphaMul).toInt()))
 			r.drawCircle(fx - 7f, fy + capH * 0.5f, 2.3f, ColorUtil.multiplyAlpha(dotCol, alphaMul))
-			r.drawStyledText(fpsText, fx, fy + 0.65f, TextStyle.CAPTION, ColorUtil.withAlpha(0xFF020617.toInt(), (115 * alphaMul).toInt()))
-			r.drawStyledText(fpsText, fx, fy, TextStyle.CAPTION, ColorUtil.multiplyAlpha(0xFFF1F5F9.toInt(), alphaMul * 0.94f))
+			r.drawStyledText(fpsText, fx, fy + 1.2f, TextStyle.CAPTION, ColorUtil.withAlpha(0xFF020617.toInt(), (110 * alphaMul).toInt()))
+			r.drawStyledText(fpsText, fx + 0.4f, fy + 0.75f, TextStyle.CAPTION, ColorUtil.withAlpha(0xFF020617.toInt(), (175 * alphaMul).toInt()))
+			r.drawStyledText(fpsText, fx, fy, TextStyle.CAPTION, ColorUtil.multiplyAlpha(0xFFF8FAFC.toInt(), alphaMul * 0.96f))
 		}
 
-		// 6. 左下角极简无框纯文字版本水印
+		// 6. 左下角极简无框纯文字版本水印（统计实际安装的顶级用户模组数，排除内置环境与内嵌子模块）
 		val capH = r.styledLineHeight(TextStyle.CAPTION)
 		val footerY = sh - 12f - capH
 		val mcVer = runCatching { SharedConstants.getCurrentVersion().name() }.getOrDefault("26.3")
-		val modCount = runCatching { FabricLoader.getInstance().allMods.size }.getOrDefault(1)
+		val modCount = cachedUserModCount
 		val versionText = I18n.tr("fancyminecraft.title_screen.version_info", mcVer, modCount)
 		val verMaxW = (dock.x - 24f).coerceAtLeast(60f)
 		val shownVer = ctx.ellipsize(versionText, verMaxW * (TextStyle.BODY.ptScale / TextStyle.CAPTION.ptScale))
-		r.drawStyledText(shownVer, 14f, footerY + 0.65f, TextStyle.CAPTION, ColorUtil.withAlpha(0xFF020617.toInt(), (115 * alphaMul).toInt()))
-		r.drawStyledText(shownVer, 14f, footerY, TextStyle.CAPTION, ColorUtil.multiplyAlpha(0xFFE2E8F0.toInt(), alphaMul * 0.86f))
+		r.drawStyledText(shownVer, 14f, footerY + 0.85f, TextStyle.CAPTION, ColorUtil.withAlpha(0xFF020617.toInt(), (155 * alphaMul).toInt()))
+		r.drawStyledText(shownVer, 14f, footerY, TextStyle.CAPTION, ColorUtil.multiplyAlpha(0xFFF1F5F9.toInt(), alphaMul * 0.90f))
 
 		// 7. 右下角可点击无框纯文字版权信息（悬停平滑提亮 + 极细下划线）
 		val copyText = I18n.tr("fancyminecraft.title_screen.copyright")
@@ -418,9 +436,9 @@ class FancyTitleScreen : FancyScreenBase(Component.translatable("narrator.screen
 		copyrightHovered = ctx.pointerAllowed && copyrightRect.contains(ctx.mouseX, ctx.mouseY)
 		copyrightHoverAnim.setTarget(if (copyrightHovered) 1f else 0f)
 		val chp = copyrightHoverAnim.update(ctx.deltaSeconds, ctx.reducedMotion).coerceIn(0f, 1f)
-		r.drawStyledText(shownCopy, copyX, footerY + 0.65f, TextStyle.CAPTION, ColorUtil.withAlpha(0xFF020617.toInt(), (115 * alphaMul).toInt()))
-		val copyCol = ColorUtil.lerp(0xFFE2E8F0.toInt(), 0xFFFFFFFF.toInt(), chp)
-		r.drawStyledText(shownCopy, copyX, footerY, TextStyle.CAPTION, ColorUtil.multiplyAlpha(copyCol, alphaMul * (0.84f + 0.16f * chp)))
+		r.drawStyledText(shownCopy, copyX, footerY + 0.85f, TextStyle.CAPTION, ColorUtil.withAlpha(0xFF020617.toInt(), (155 * alphaMul).toInt()))
+		val copyCol = ColorUtil.lerp(0xFFF1F5F9.toInt(), 0xFFFFFFFF.toInt(), chp)
+		r.drawStyledText(shownCopy, copyX, footerY, TextStyle.CAPTION, ColorUtil.multiplyAlpha(copyCol, alphaMul * (0.88f + 0.12f * chp)))
 		if (chp > 0.04f) {
 			r.drawHairline(copyX, footerY + capH + 1f, copyW, 1f, ColorUtil.withAlpha(0xFFFFFFFF.toInt(), (150 * alphaMul * chp).toInt()))
 		}
@@ -443,5 +461,48 @@ class FancyTitleScreen : FancyScreenBase(Component.translatable("narrator.screen
 			handled = ctrl.mouseReleased(ctx, mouseX, mouseY, button) || handled
 		}
 		return handled
+	}
+
+	companion object {
+		private val IGNORED_RUNTIME_IDS = setOf(
+			"minecraft",
+			"java",
+			"fabricloader",
+			"mixinextras",
+			"fabric-loom",
+		)
+
+		/**
+		 * 统计实际安装的顶级用户模组数（与 Mod Menu 统计口径保持一致）：
+		 * - 排除 `builtin` 内置环境与运行时底层框架（`minecraft`、`java`、`fabricloader`、`mixinextras`）；
+		 * - 排除通过 Jar-in-Jar 内嵌的子库（`containingMod.isPresent`，如 Kotlin 伴随库与生产环境内嵌模块）；
+		 * - 排除声明了父模组（`modmenu.parent`）或 `fabric-api:module-lifecycle` 的内部拆分 API 子模块。
+		 */
+		fun countUserMods(mods: Collection<ModContainer>): Int {
+			val count = mods.count { mod ->
+				val meta = mod.metadata
+				val id = meta.id
+				if (id in IGNORED_RUNTIME_IDS || meta.type.equals("builtin", ignoreCase = true)) {
+					return@count false
+				}
+				if (mod.containingMod.isPresent) {
+					return@count false
+				}
+				if (meta.containsCustomValue("fabric-api:module-lifecycle")) {
+					return@count false
+				}
+				if (meta.containsCustomValue("fabric-loom:generated")) {
+					return@count false
+				}
+				val modMenuVal = meta.getCustomValue("modmenu")
+				if (modMenuVal != null && modMenuVal.type == net.fabricmc.loader.api.metadata.CustomValue.CvType.OBJECT) {
+					if (modMenuVal.asObject.containsKey("parent")) {
+						return@count false
+					}
+				}
+				true
+			}
+			return count.coerceAtLeast(1)
+		}
 	}
 }

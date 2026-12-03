@@ -77,8 +77,8 @@ data class TitleScreenLayout(
 			val compactH = sh < 300f
 			val compactW = sw < 560f
 
-			// 1. 左侧柔和羽化宽度（仅覆盖左缘约 42%，右侧 58%+ 完全原汁原味）
-			val scrimWidth = (sw * 0.44f).coerceIn(190f, 340f)
+			// 1. 左侧柔和四段暗角羽化宽度（覆盖左侧导航区确保纯白雪块/亮空下高可读性，右侧 50%+ 全景完全原色敞开）
+			val scrimWidth = (sw * 0.50f).coerceIn(220f, 390f)
 
 			// 2. 左侧开放式排版基准轴与列宽
 			val navLeftX = (sw * 0.068f).coerceIn(22f, 52f)
@@ -250,12 +250,6 @@ internal class TitleNavLink(
 		val shiftX = hp * 3.5f - pp * 1.0f
 		val iconCx = box.x + 15.5f + shiftX
 		val iconSize = if (isPrimary) 11.2f else 10.0f
-		val iconCol = when {
-			!enabled -> ColorUtil.withAlpha(0xFFCBD5E1.toInt(), 180)
-			isPrimary || accentIcon -> ColorUtil.mix(softAccent, 0xFFFFFFFF.toInt(), hp * 0.28f)
-			else -> ColorUtil.mix(0xFFCBD5E1.toInt(), 0xFFFFFFFF.toInt(), 0.35f + 0.65f * hp)
-		}
-		r.drawIcon(icon, iconCx, box.centerY, iconSize, ColorUtil.multiplyAlpha(iconCol, dim))
 
 		val style = if (isPrimary) TextStyle.TITLE else TextStyle.BODY_MEDIUM
 		val lineH = r.styledLineHeight(style)
@@ -264,18 +258,34 @@ internal class TitleNavLink(
 		val maxTextW = (box.right - textX - 8f).coerceAtLeast(32f)
 		val shown = ctx.ellipsize(text, maxTextW * (TextStyle.BODY.ptScale / style.ptScale))
 
-		// 轻柔阅读暗影：确保在雪山/晴空白云全景上无框白字依然清澈锐利
+		val iconCol = when {
+			!enabled -> ColorUtil.withAlpha(0xFFCBD5E1.toInt(), 180)
+			isPrimary || accentIcon -> ColorUtil.mix(softAccent, 0xFFFFFFFF.toInt(), hp * 0.28f)
+			else -> ColorUtil.mix(0xFFE2E8F0.toInt(), 0xFFFFFFFF.toInt(), 0.45f + 0.55f * hp)
+		}
+		// 图标锐利暗底影 + 清晰前景（依靠整体平滑四段暗角与双层文字阴影保证可读性，避免单行局部灰晕烟圈）
+		r.drawIcon(icon, iconCx + 0.4f, box.centerY + 0.9f, iconSize, ColorUtil.withAlpha(0xFF020617.toInt(), (155f * dim).toInt()))
+		r.drawIcon(icon, iconCx, box.centerY, iconSize, ColorUtil.multiplyAlpha(iconCol, dim))
+
+		// 双层阅读暗影（深接触影 + 柔偏移影）：纯白雪山与复杂方块纹理下白字依然清澈锐利
 		r.drawStyledText(
 			shown,
 			textX,
-			textY + 0.75f,
+			textY + 1.35f,
 			style,
-			ColorUtil.withAlpha(0xFF020617.toInt(), (115f * dim).toInt()),
+			ColorUtil.withAlpha(0xFF020617.toInt(), (125f * dim).toInt()),
+		)
+		r.drawStyledText(
+			shown,
+			textX + 0.45f,
+			textY + 0.80f,
+			style,
+			ColorUtil.withAlpha(0xFF020617.toInt(), (180f * dim).toInt()),
 		)
 		val textCol = when {
 			!enabled -> 0xFFCBD5E1.toInt()
 			isPrimary -> 0xFFFFFFFF.toInt()
-			else -> ColorUtil.mix(0xFFE2E8F0.toInt(), 0xFFFFFFFF.toInt(), hp)
+			else -> ColorUtil.mix(0xFFF1F5F9.toInt(), 0xFFFFFFFF.toInt(), hp)
 		}
 		r.drawStyledText(
 			shown,

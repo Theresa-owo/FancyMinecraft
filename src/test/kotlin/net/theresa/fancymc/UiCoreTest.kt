@@ -1250,4 +1250,18 @@ class UiCoreTest {
 			VanillaGuiConfig.enabled = prevGuiEnabled
 		}
 	}
+
+	@Test
+	fun allThemesUseHarmoniousTranslucentCardSurfaces() {
+		// 浅色、深色、午夜三套主题的分组卡片统一为通透微玻璃层次（彻底告别不透明大黑块）
+		for (preset in ThemeManager.presets) {
+			val cardAlpha = ColorUtil.alpha(preset.cardBg)
+			if (preset.lightTheme) {
+				assertTrue(cardAlpha in 160..205, "浅色卡片应保持温润通透瓷白微玻璃: alpha=$cardAlpha")
+			} else {
+				assertTrue(cardAlpha in 78..130, "${preset.id} 卡片应为轻透微玻璃而非不透明黑块: alpha=$cardAlpha")
+			}
+			assertTrue(ColorUtil.alpha(preset.controlSurface) < 225, "${preset.id} 控件表面应与通透卡片协调一致")
+		}
+	}
 }
