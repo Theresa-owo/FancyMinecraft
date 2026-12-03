@@ -56,18 +56,32 @@ class FancySlider(
 	override fun measureHeight(availableWidth: Float): Float =
 		if (label.isNotEmpty()) 20f else 16f
 
+	private fun effectiveValuePillWidth(): Float =
+		when {
+			bounds.width <= 225f -> 44f
+			bounds.width <= 330f -> 46f
+			else -> UiTokens.VALUE_PILL_W
+		}
+
+	private fun effectiveValuePillGap(): Float =
+		when {
+			bounds.width <= 225f -> 4f
+			bounds.width <= 330f -> 6f
+			else -> UiTokens.VALUE_PILL_GAP
+		}
+
 	private fun trackMetrics(): Triple<Float, Float, Float> {
-		val thumbR = 4.8f
+		val thumbR = 4.5f
 		if (label.isEmpty()) {
 			val tx = bounds.x
 			val tw = bounds.width.coerceAtLeast(16f)
 			return Triple(tx, tw, thumbR)
 		}
-		val valPillW = UiTokens.VALUE_PILL_W
-		val pillGap = UiTokens.VALUE_PILL_GAP
+		val valPillW = effectiveValuePillWidth()
+		val pillGap = effectiveValuePillGap()
 		val rightColW = UiTokens.formRightColWidth(bounds.width)
 		val colLeft = bounds.right - rightColW
-		val tw = ((bounds.right - valPillW - pillGap) - colLeft).coerceAtLeast(40f)
+		val tw = ((bounds.right - valPillW - pillGap) - colLeft).coerceAtLeast(36f)
 		return Triple(colLeft, tw, thumbR)
 	}
 
@@ -84,18 +98,19 @@ class FancySlider(
 
 		if (label.isNotEmpty()) {
 			val bodyLineH = r.styledLineHeight(TextStyle.BODY)
-			val maxLabelW = (trackX - bounds.x - UiTokens.LABEL_CONTROL_GAP).coerceAtLeast(24f)
+			val labelGap = if (bounds.width <= 330f) 6f else UiTokens.LABEL_CONTROL_GAP
+			val maxLabelW = (trackX - bounds.x - labelGap).coerceAtLeast(24f)
 			val ly = bounds.y + (bounds.height - bodyLineH) * 0.5f
 			r.drawStyledText(ctx.ellipsize(label, maxLabelW), bounds.x, ly, TextStyle.BODY, ColorUtil.multiplyAlpha(t.textPrimary, dimAlpha))
 
 			val valStr = valueFormat?.invoke(value) ?: if (step >= 1f) value.roundToInt().toString() else String.format(Locale.ROOT, "%.2f", value)
-			val pillW = UiTokens.VALUE_PILL_W
+			val pillW = effectiveValuePillWidth()
 			val pillH = UiTokens.VALUE_PILL_H
 			val pillBox = UiTokens.snapRectToPixels(bounds.right - pillW, bounds.y + (bounds.height - pillH) * 0.5f, pillW, pillH)
 			// Refactoring UI - Use fewer borders: 只读数值槽依靠柔和色阶对比承载读数，去除冗余硬边框噪音
 			r.drawSquircleRect(pillBox.x, pillBox.y, pillBox.width, pillBox.height, t.controlRadius, ColorUtil.multiplyAlpha(t.controlBg, dimAlpha))
 			r.drawCenteredStyledText(
-				ctx.ellipsize(valStr, pillBox.width - 8f),
+				ctx.ellipsize(valStr, pillBox.width - 4f),
 				pillBox.centerX,
 				pillBox.y + (pillBox.height - bodyLineH) * 0.5f,
 				TextStyle.BODY,

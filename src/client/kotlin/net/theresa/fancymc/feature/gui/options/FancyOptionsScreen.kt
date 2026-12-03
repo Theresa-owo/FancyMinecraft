@@ -136,13 +136,13 @@ class FancyOptionsScreen(
 	}
 
 	override fun onLayoutContent() {
-		val maxW = (width - 26f).coerceAtLeast(320f).coerceAtMost(660f)
-		val maxH = (height - 22f).coerceAtLeast(220f).coerceAtMost(428f)
+		val maxW = (width - 18f).coerceAtLeast(320f).coerceAtMost(760f)
+		val maxH = (height - 16f).coerceAtLeast(220f).coerceAtMost(436f)
 		windowRect = UiTokens.snapRectToPixels((width - maxW) * 0.5f, (height - maxH) * 0.5f, maxW, maxH)
 
-		val sideW = (windowRect.width * 0.218f).coerceIn(116f, 136f)
+		val sideW = (windowRect.width * 0.185f).coerceIn(108f, 126f)
 		val sideRect = UiTokens.snapRectToPixels(windowRect.x, windowRect.y, sideW, windowRect.height)
-		val topH = 34f
+		val topH = 32f
 		sidebar.layout(sideRect, topH, activeTab)
 
 		val rightX = sideRect.right
@@ -190,11 +190,11 @@ class FancyOptionsScreen(
 			refreshTabScrollKeepingOffset(activeTab)
 			return
 		}
-		val col = Column(gap = 12f)
+		val col = Column(gap = 8f)
 		lastSearchHitCount = OptionsGlobalSearch.buildResults(col, q, activeTab, actionHost)
 		val scroll = ScrollContainer(col)
-			.padding(UiTokens.PAGE_PAD_X, UiTokens.PAGE_PAD_Y)
-			.topInset(topbar.bounds.height.takeIf { it > 0f } ?: 34f)
+			.padding(9f, 8f)
+			.topInset(topbar.bounds.height.takeIf { it > 0f } ?: 32f)
 		if (!contentViewportRect.isEmpty) {
 			scroll.layout(contentViewportRect)
 		}
@@ -212,12 +212,12 @@ class FancyOptionsScreen(
 
 	private fun getOrBuildTabScroll(tab: OptionsTab): ScrollContainer =
 		tabScrolls.getOrPut(tab) {
-			val gap = if (tab == OptionsTab.LANGUAGE) 6f else 12f
+			val gap = if (tab == OptionsTab.LANGUAGE) 5f else 8f
 			val col = Column(gap = gap)
 			OptionsSectionBuilders.buildTab(col, tab, actionHost)
 			val scroll = ScrollContainer(col)
-				.padding(UiTokens.PAGE_PAD_X, UiTokens.PAGE_PAD_Y)
-				.topInset(topbar.bounds.height.takeIf { it > 0f } ?: 34f)
+				.padding(9f, 8f)
+				.topInset(topbar.bounds.height.takeIf { it > 0f } ?: 32f)
 			if (!contentViewportRect.isEmpty) {
 				scroll.layout(contentViewportRect)
 			}

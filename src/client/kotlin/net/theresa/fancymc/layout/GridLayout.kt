@@ -12,6 +12,7 @@ class GridLayout(
 	var rowGap: Float = 10f,
 	padX: Float = 0f,
 	padY: Float = 0f,
+	var minColumnWidth: Float = 0f,
 ) : ContainerNode() {
 	var columns: Int = columns.coerceAtLeast(1)
 		set(value) {
@@ -25,18 +26,24 @@ class GridLayout(
 
 	fun add(node: UiNode): GridLayout = apply { addChild(node) }
 
+	private fun effectiveColumns(innerW: Float): Int {
+		if (columns <= 1 || minColumnWidth <= 0f) return columns
+		return ((innerW + colGap) / (minColumnWidth + colGap)).toInt().coerceIn(1, columns)
+	}
+
 	override fun measureHeight(availableWidth: Float): Float {
 		val visibleItems = items.filter { it.visible }
 		if (visibleItems.isEmpty()) return paddingY * 2f
 
 		val innerW = (availableWidth - paddingX * 2f).coerceAtLeast(0f)
-		val cellW = ((innerW - colGap * (columns - 1)) / columns).coerceAtLeast(0f)
+		val cols = effectiveColumns(innerW)
+		val cellW = ((innerW - colGap * (cols - 1)) / cols).coerceAtLeast(0f)
 		var total = paddingY * 2f
 		var rowIdx = 0
 		var idx = 0
 		while (idx < visibleItems.size) {
 			var rowMax = 0f
-			for (c in 0 until columns) {
+			for (c in 0 until cols) {
 				if (idx >= visibleItems.size) break
 				rowMax = maxOf(rowMax, visibleItems[idx].measureHeight(cellW))
 				idx++
@@ -54,13 +61,14 @@ class GridLayout(
 		if (visibleItems.isEmpty()) return
 
 		val innerW = (bounds.width - paddingX * 2f).coerceAtLeast(0f)
-		val cellW = ((innerW - colGap * (columns - 1)) / columns).coerceAtLeast(0f)
+		val cols = effectiveColumns(innerW)
+		val cellW = ((innerW - colGap * (cols - 1)) / cols).coerceAtLeast(0f)
 		var y = bounds.y + paddingY
 		var idx = 0
 		while (idx < visibleItems.size) {
 			val start = idx
 			var rowMax = 0f
-			for (c in 0 until columns) {
+			for (c in 0 until cols) {
 				if (idx >= visibleItems.size) break
 				rowMax = maxOf(rowMax, visibleItems[idx].measureHeight(cellW))
 				idx++

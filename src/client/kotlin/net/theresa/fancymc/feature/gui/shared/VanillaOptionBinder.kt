@@ -3,9 +3,11 @@ package net.theresa.fancymc.feature.gui.shared
 import net.minecraft.client.OptionInstance
 import net.minecraft.client.Options
 import net.minecraft.network.chat.Component
+import net.theresa.fancymc.components.FancyButton
 import net.theresa.fancymc.components.FancyDropdown
 import net.theresa.fancymc.components.FancySegmentedControl
 import net.theresa.fancymc.components.FancySlider
+import net.theresa.fancymc.components.FancyStepper
 import net.theresa.fancymc.components.FancySwitch
 import net.theresa.fancymc.core.UiNode
 import net.theresa.fancymc.dsl.SectionBuilder
@@ -17,13 +19,30 @@ import kotlin.math.roundToInt
 /**
  * Minecraft 26.3 原版 [OptionInstance] 到 FancyMC 控件库的无损双向绑定引擎。
  *
- * 自动识别以下全部原版值域并生成风格一致的组件，自动读取原版多语种标题、动态格式值与 Tooltip 说明，
- * 并在值变更时执行校验、回写与持久化：
- * - `Boolean` → [FancySwitch]
+ * 自动识别以下全部原版值域并生成风格一致的高效控件，拒绝非必要下拉框，自动读取原版多语种标题、动态格式值与 Tooltip 说明：
+ * - `Boolean` → [FancySwitch]（紧凑网格模式下将长 Tooltip 挂至悬停提示，保持行高规整）
  * - `IntRangeBase` / `SliderableValueSet`（且非强制循环按钮）→ [FancySlider]
- * - `CycleableValueSet`（2~3 项短文案 → [FancySegmentedControl]；4+ 项或长文案 → [FancyDropdown]，≥12 项自动开启实时搜索）
+ * - `CycleableValueSet`：
+ *   - 2~3 项极短文案 → [FancySegmentedControl]（一键直达）
+ *   - 其余 2~8 项离散配置（如界面尺寸、画质预设、区块更新、图形 API 等）→ [FancyStepper]（`‹ 当前值 ›` + 档位微点，零弹窗遮挡）
+ *   - 仅当候选项数 ≥ 9（如超长音频设备列表）→ 可实时搜索的 [FancyDropdown]
  */
 object VanillaOptionBinder {
+	/** 离散枚举控件选型分类（纯算法抽取，便于脱离 MC 运行期做单元测试）。 */
+	enum class DiscreteWidgetKind { SEGMENTED, STEPPER, DROPDOWN }
+
+	/** 决定离散选项集合应映射为何种现代控件：非超大列表绝不使用笨重下拉框。 */
+	fun chooseDiscreteWidgetKind(labels: List<String>, compactCell: Boolean = false): DiscreteWidgetKind {
+		val count = labels.size
+		if (count >= 9) return DiscreteWidgetKind.DROPDOWN
+		val maxVisualW = labels.maxOfOrNull { FancyButton.estimateBodyWidth(it) } ?: 0f
+		val useSegmented = when (count) {
+			2 -> maxVisualW <= (if (compactCell) 38f else 66f)
+			3 -> maxVisualW <= (if (compactCell) 28f else 48f)
+			else -> false
+		}
+		return if (useSegmented) DiscreteWidgetKind.SEGMENTED else DiscreteWidgetKind.STEPPER
+	}
 
 	/** 从 [OptionInstance] 提取纯标题文本。 */
 	@Suppress("UNCHECKED_CAST")
@@ -67,9 +86,10 @@ object VanillaOptionBinder {
 		option: OptionInstance<T>,
 		options: Options? = null,
 		descriptionOverride: String? = null,
+		compactCell: Boolean = false,
 		onAfterChange: ((T) -> Unit)? = null,
 	): UiNode {
-		val node = createNode(option, options, descriptionOverride, onAfterChange)
+		val node = createNode(option, options, descriptionOverride, compactCell, onAfterChange)
 		section.control(node)
 		return node
 	}
@@ -82,6 +102,7 @@ object VanillaOptionBinder {
 		option: OptionInstance<T>,
 		options: Options? = null,
 		descriptionOverride: String? = null,
+		compactCell: Boolean = false,
 		onAfterChange: ((T) -> Unit)? = null,
 	): UiNode {
 		val label = captionText(option)
@@ -89,12 +110,12 @@ object VanillaOptionBinder {
 		val valueSet = option.values()
 		val current = option.get()
 
-		// 1. 布尔开关
+		// 1. 布尔开关（紧凑双列模式下隐藏行内长副标题并转挂悬停 Tooltip，确保网格行高整齐划一）
 		if (valueSet === OptionInstance.BOOLEAN_VALUES || current is Boolean) {
 			val boolOpt = option as OptionInstance<Boolean>
 			return FancySwitch(
 				label = label,
-				description = desc,
+				description = if (compactCell) null else desc,
 				checked = boolOpt.get(),
 				onChanged = { on ->
 					boolOpt.set(on)
@@ -102,6 +123,7 @@ object VanillaOptionBinder {
 					onAfterChange?.invoke(on as T)
 				},
 			).apply {
+				if (compactCell && !desc.isNullOrBlank()) tooltip = desc
 				searchKeywords = buildKeywords(label, desc)
 			}
 		}
@@ -146,6 +168,7 @@ object VanillaOptionBinder {
 						}
 					},
 				).apply {
+					if (!desc.isNullOrBlank()) tooltip = desc
 					searchKeywords = buildKeywords(label, desc)
 				}
 			}
@@ -182,11 +205,12 @@ object VanillaOptionBinder {
 					}
 				},
 			).apply {
+				if (!desc.isNullOrBlank()) tooltip = desc
 				searchKeywords = buildKeywords(label, desc)
 			}
 		}
 
-		// 3. 离散循环/枚举型值域
+		// 3. 离散循环/枚举型值域：短 2~3 项用分段器，常规离散档位用零弹窗步进器，仅超大动态集合(>=9)才用可搜索下拉框
 		if (valueSet is OptionInstance.CycleableValueSet<*>) {
 			val cycleSet = valueSet as OptionInstance.CycleableValueSet<T>
 			val listSupplier = cycleSet.valueListSupplier()
@@ -195,9 +219,8 @@ object VanillaOptionBinder {
 			val curIdx = candidates.indexOf(current).coerceAtLeast(0)
 			val setter = cycleSet.valueSetter()
 
-			val useSegmented = candidates.size in 2..3 && labels.all { it.length <= 8 }
-			if (useSegmented) {
-				return FancySegmentedControl(
+			return when (chooseDiscreteWidgetKind(labels, compactCell)) {
+				DiscreteWidgetKind.SEGMENTED -> FancySegmentedControl(
 					options = labels,
 					selectedIndex = curIdx,
 					label = label,
@@ -208,24 +231,41 @@ object VanillaOptionBinder {
 						onAfterChange?.invoke(picked)
 					},
 				).apply {
+					if (!desc.isNullOrBlank()) tooltip = desc
 					searchKeywords = buildKeywords(label, desc, labels.joinToString(" "))
 				}
-			}
 
-			return FancyDropdown(
-				label = label,
-				options = labels,
-				selectedIndex = curIdx,
-				searchable = candidates.size >= 12,
-				optionSearchKeywords = labels,
-				onChanged = { idx, _ ->
-					val picked = candidates.getOrNull(idx) ?: return@FancyDropdown
-					setter.set(option, picked)
-					options?.save()
-					onAfterChange?.invoke(picked)
-				},
-			).apply {
-				searchKeywords = buildKeywords(label, desc, labels.joinToString(" "))
+				DiscreteWidgetKind.STEPPER -> FancyStepper(
+					options = labels,
+					selectedIndex = curIdx,
+					label = label,
+					onChanged = { idx, _ ->
+						val picked = candidates.getOrNull(idx) ?: return@FancyStepper
+						setter.set(option, picked)
+						options?.save()
+						onAfterChange?.invoke(picked)
+					},
+				).apply {
+					if (!desc.isNullOrBlank()) tooltip = desc
+					searchKeywords = buildKeywords(label, desc, labels.joinToString(" "))
+				}
+
+				DiscreteWidgetKind.DROPDOWN -> FancyDropdown(
+					label = label,
+					options = labels,
+					selectedIndex = curIdx,
+					searchable = true,
+					optionSearchKeywords = labels,
+					onChanged = { idx, _ ->
+						val picked = candidates.getOrNull(idx) ?: return@FancyDropdown
+						setter.set(option, picked)
+						options?.save()
+						onAfterChange?.invoke(picked)
+					},
+				).apply {
+					if (!desc.isNullOrBlank()) tooltip = desc
+					searchKeywords = buildKeywords(label, desc, labels.joinToString(" "))
+				}
 			}
 		}
 

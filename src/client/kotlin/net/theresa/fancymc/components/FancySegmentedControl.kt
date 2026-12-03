@@ -42,18 +42,25 @@ class FancySegmentedControl(
 		val count = options.size.coerceAtLeast(1)
 		val h = UiTokens.CONTROL_H.coerceAtMost(bounds.height.coerceAtLeast(18f))
 		val y = bounds.y + (bounds.height - h) * 0.5f
+		val compactCell = label.isNotEmpty() && bounds.width <= 310f
 
-		var maxOptW = 46f
+		val minSegW = if (compactCell) 34f else 46f
+		val segPad = if (compactCell) 10f else 18f
+		var maxOptW = minSegW
 		for (opt in options) {
-			maxOptW = maxOf(maxOptW, FancyButton.estimateBodyWidth(opt) + 18f)
+			maxOptW = maxOf(maxOptW, FancyButton.estimateBodyWidth(opt) + segPad)
 		}
-		val minNeededW = (maxOptW * count + 4f).coerceAtLeast(count * 46f)
+		val minNeededW = (maxOptW * count + 4f).coerceAtLeast(count * minSegW)
 
 		return if (label.isNotEmpty()) {
-			// 与同卡片内的滑块、下拉框、输入框共享唯一右栏列宽，确保整组控件尺度与左/右边缘完全齐平
 			val rightColW = UiTokens.formRightColWidth(bounds.width)
-			val maxAllowed = (bounds.width - 72f).coerceAtLeast(rightColW)
-			val w = maxOf(rightColW, minNeededW).coerceAtMost(maxAllowed).coerceAtMost(bounds.width)
+			val minLabelReserve = if (compactCell) 56f else 72f
+			val maxAllowed = (bounds.width - minLabelReserve).coerceAtLeast(rightColW)
+			val w = if (compactCell) {
+				minNeededW.coerceIn(rightColW.coerceAtMost(maxAllowed), maxAllowed).coerceAtMost(bounds.width)
+			} else {
+				maxOf(rightColW, minNeededW).coerceAtMost(maxAllowed).coerceAtMost(bounds.width)
+			}
 			Rect(bounds.right - w, y, w, h)
 		} else {
 			val w = minNeededW.coerceAtMost(bounds.width)
@@ -75,7 +82,8 @@ class FancySegmentedControl(
 		val thumbRadius = t.innerControlRadius
 
 		if (label.isNotEmpty()) {
-			val maxLabelW = (track.x - bounds.x - UiTokens.LABEL_CONTROL_GAP).coerceAtLeast(24f)
+			val labelGap = if (bounds.width <= 310f) 8f else UiTokens.LABEL_CONTROL_GAP
+			val maxLabelW = (track.x - bounds.x - labelGap).coerceAtLeast(24f)
 			val ly = bounds.y + (bounds.height - r.styledLineHeight(TextStyle.BODY)) * 0.5f
 			r.drawStyledText(ctx.ellipsize(label, maxLabelW), bounds.x, ly, TextStyle.BODY, ColorUtil.multiplyAlpha(t.textPrimary, dimAlpha))
 		}

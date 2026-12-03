@@ -12,7 +12,7 @@ import kotlin.math.sqrt
 /**
  * 现代桌面解析式有符号距离场（SDF）矢量图标集。
  *
- * 所有 42 枚图标均作为 `64×64` 4x SSAA 图块直接烘焙进单张 [UiMegaAtlas]（预留 126 槽位），
+ * 所有 43 枚图标均作为 `64×64` 4x SSAA 图块直接烘焙进单张 [UiMegaAtlas]（预留 126 槽位），
  * 零动态小圆点、零多纹理切换、单次合批渲染。
  */
 enum class UiIcon {
@@ -32,6 +32,7 @@ enum class UiIcon {
 	SPARKLE,
 	PALETTE,
 	FOLDER,
+	CHEVRON_LEFT,
 	CHEVRON_RIGHT,
 	CHEVRON_UP_DOWN,
 	CLOSE_X,
@@ -212,6 +213,11 @@ object UiIcons {
 			val tab = sdRoundedBox(x + 0.34f, y + 0.42f, 0.36f, 0.18f, 0.08f)
 			val body = sdRoundedBox(x, y - 0.10f, 0.74f, 0.48f, 0.12f)
 			min(tab, body)
+		}
+		UiIcon.CHEVRON_LEFT -> {
+			val top = sdSegment(x, y, 0.24f, -0.50f, -0.28f, 0f, 0.105f)
+			val bot = sdSegment(x, y, -0.28f, 0f, 0.24f, 0.50f, 0.105f)
+			min(top, bot)
 		}
 		UiIcon.CHEVRON_RIGHT -> {
 			val top = sdSegment(x, y, -0.24f, -0.50f, 0.28f, 0f, 0.105f)
@@ -404,7 +410,7 @@ object UiIcons {
 	fun drawFallbackGeometry(r: UiRenderer, icon: UiIcon, cx: Float, cy: Float, size: Float, color: Int) {
 		val radius = (size * 0.36f).coerceAtLeast(1.5f)
 		when (icon) {
-			UiIcon.CHEVRON_RIGHT, UiIcon.CHECK, UiIcon.CLOSE_X, UiIcon.CHEVRON_UP_DOWN, UiIcon.ARROW_LEFT ->
+			UiIcon.CHEVRON_LEFT, UiIcon.CHEVRON_RIGHT, UiIcon.CHECK, UiIcon.CLOSE_X, UiIcon.CHEVRON_UP_DOWN, UiIcon.ARROW_LEFT ->
 				r.drawCircle(cx, cy, radius * 0.55f, color)
 			UiIcon.SEARCH, UiIcon.SETTINGS, UiIcon.LANGUAGE ->
 				r.drawRing(cx, cy, radius, color)

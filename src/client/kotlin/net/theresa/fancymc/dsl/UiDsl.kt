@@ -11,6 +11,7 @@ import net.theresa.fancymc.components.FancyGroupedSection
 import net.theresa.fancymc.components.FancyProgressBar
 import net.theresa.fancymc.components.FancySegmentedControl
 import net.theresa.fancymc.components.FancySlider
+import net.theresa.fancymc.components.FancyStepper
 import net.theresa.fancymc.components.FancySwitch
 import net.theresa.fancymc.components.FancyTextField
 import net.theresa.fancymc.core.UiContext
@@ -118,9 +119,19 @@ class UiBuilder(private val target: ContainerNode) {
 		header: String? = null,
 		footer: String? = null,
 		showAlignmentGuides: Boolean = false,
+		columns: Int = 1,
+		compact: Boolean = false,
 		block: SectionBuilder.() -> Unit,
 	): FancyGroupedSection =
-		add(FancyGroupedSection(header = header, footer = footer, showAlignmentGuides = showAlignmentGuides)).also { SectionBuilder(it).block() }
+		add(
+			FancyGroupedSection(
+				header = header,
+				footer = footer,
+				showAlignmentGuides = showAlignmentGuides,
+				columns = columns,
+				compact = compact,
+			),
+		).also { SectionBuilder(it).block() }
 
 	fun text(text: String, style: TextStyle = TextStyle.BODY, muted: Boolean = false, color: Int? = null): TextNode =
 		add(TextNode(text, style, muted, color))
@@ -139,6 +150,15 @@ class UiBuilder(private val target: ContainerNode) {
 
 	fun segmented(options: List<String>, selectedIndex: Int = 0, label: String = "", onChanged: ((Int, String) -> Unit)? = null): FancySegmentedControl =
 		add(FancySegmentedControl(options, selectedIndex, label = label, onChanged = onChanged))
+
+	fun stepper(
+		options: List<String>,
+		selectedIndex: Int = 0,
+		label: String = "",
+		wrapAround: Boolean = true,
+		onChanged: ((Int, String) -> Unit)? = null,
+	): FancyStepper =
+		add(FancyStepper(options, selectedIndex, label = label, wrapAround = wrapAround, onChanged = onChanged))
 
 	fun dropdown(
 		label: String = "",
@@ -166,8 +186,8 @@ class UiBuilder(private val target: ContainerNode) {
 
 @UiDslMarker
 class SectionBuilder(private val section: FancyGroupedSection) {
-	fun <T : UiNode> control(node: T): T {
-		section.addControlRow(node)
+	fun <T : UiNode> control(node: T, fullSpan: Boolean = false): T {
+		section.addControlRow(node, fullSpan = fullSpan)
 		return node
 	}
 
@@ -179,6 +199,15 @@ class SectionBuilder(private val section: FancyGroupedSection) {
 
 	fun segmented(options: List<String>, selectedIndex: Int = 0, label: String = "", onChanged: ((Int, String) -> Unit)? = null): FancySegmentedControl =
 		control(FancySegmentedControl(options, selectedIndex, label = label, onChanged = onChanged))
+
+	fun stepper(
+		options: List<String>,
+		selectedIndex: Int = 0,
+		label: String = "",
+		wrapAround: Boolean = true,
+		onChanged: ((Int, String) -> Unit)? = null,
+	): FancyStepper =
+		control(FancyStepper(options, selectedIndex, label = label, wrapAround = wrapAround, onChanged = onChanged))
 
 	fun dropdown(
 		label: String = "",
@@ -219,11 +248,18 @@ class SectionBuilder(private val section: FancyGroupedSection) {
 	fun buttonRow(gap: Float = 8f, align: Row.Alignment = Row.Alignment.END, block: UiBuilder.() -> Unit): Row =
 		control(Row(gap = gap, padX = 0f, padY = 0f, align = align)).also { UiBuilder(it).block() }
 
-	fun navRow(title: String, value: String = "", icon: UiIcon? = null, iconBg: Int = 0xFF2563EB.toInt(), onClick: (() -> Unit)? = null) {
-		section.addNavRow(title, value, icon, iconBg, onClick)
+	fun navRow(
+		title: String,
+		value: String = "",
+		icon: UiIcon? = null,
+		iconBg: Int = 0xFF2563EB.toInt(),
+		fullSpan: Boolean = false,
+		onClick: (() -> Unit)? = null,
+	) {
+		section.addNavRow(title, value, icon, iconBg, fullSpan = fullSpan, onClick = onClick)
 	}
 
-	fun actionRow(title: String, color: Int = 0xFF2563EB.toInt(), onClick: () -> Unit) {
-		section.addActionRow(title, color, onClick)
+	fun actionRow(title: String, color: Int = 0xFF2563EB.toInt(), fullSpan: Boolean = false, onClick: () -> Unit) {
+		section.addActionRow(title, color, fullSpan = fullSpan, onClick = onClick)
 	}
 }

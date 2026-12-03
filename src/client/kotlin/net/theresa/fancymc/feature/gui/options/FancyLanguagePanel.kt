@@ -10,6 +10,7 @@ import net.theresa.fancymc.feature.gui.shared.FancySelectableRow
 import net.theresa.fancymc.feature.gui.shared.VanillaOptionBinder
 import net.theresa.fancymc.i18n.I18n
 import net.theresa.fancymc.layout.Column
+import net.theresa.fancymc.layout.GridLayout
 import net.theresa.fancymc.render.TextStyle
 import net.theresa.fancymc.render.UiIcon
 import net.theresa.fancymc.theme.ThemeManager
@@ -89,16 +90,15 @@ object FancyLanguagePanel {
 		}
 
 		val accentColor = ThemeManager.current.accent
-		for (entry in filtered) {
-			val isCurrent = entry.code.equals(activeCode, ignoreCase = true)
-			val row = FancySelectableRow(
+		fun createLanguageRow(entry: LanguageEntryData, isCurrent: Boolean): FancySelectableRow =
+			FancySelectableRow(
 				title = entry.name,
 				subtitle = "${entry.region} · ${entry.code}",
 				badgeText = if (isCurrent) I18n.tr("fancyminecraft.gui.options.language.current_badge") else null,
 				badgeColor = if (isCurrent) accentColor else null,
 				selected = isCurrent,
 				leadingIcon = if (isCurrent) UiIcon.CHECK else UiIcon.LANGUAGE,
-				rowHeight = 36f,
+				rowHeight = if (isCurrent) 36f else 32f,
 				onSelect = {
 					applyLanguage(
 						minecraft = minecraft,
@@ -109,7 +109,28 @@ object FancyLanguagePanel {
 					)
 				},
 			)
-			target.addChild(row)
+
+		if (query.isBlank() && filtered.size > 1) {
+			// 当前语言置顶满宽展示，其余 140+ 种语言采用响应式双列紧凑网格，大幅提升浏览效率
+			val top = filtered.first()
+			val topIsCurrent = top.code.equals(activeCode, ignoreCase = true)
+			val rest = if (topIsCurrent) {
+				target.addChild(createLanguageRow(top, isCurrent = true))
+				filtered.drop(1)
+			} else {
+				filtered
+			}
+			val grid = GridLayout(columns = 2, colGap = 6f, rowGap = 5f, minColumnWidth = 172f)
+			for (entry in rest) {
+				val isCurrent = entry.code.equals(activeCode, ignoreCase = true)
+				grid.add(createLanguageRow(entry, isCurrent))
+			}
+			target.addChild(grid)
+		} else {
+			for (entry in filtered) {
+				val isCurrent = entry.code.equals(activeCode, ignoreCase = true)
+				target.addChild(createLanguageRow(entry, isCurrent))
+			}
 		}
 
 		if (showMetadataFooter && filtered.isNotEmpty() && query.isBlank()) {

@@ -100,7 +100,7 @@ object OptionsSectionBuilders {
 	)
 
 	internal fun <T : Any> createBoundNode(spec: BoundOptionSpec<T>, opts: Options): UiNode =
-		VanillaOptionBinder.createNode(spec.option, opts, onAfterChange = spec.onAfterChange)
+		VanillaOptionBinder.createNode(spec.option, opts, compactCell = true, onAfterChange = spec.onAfterChange)
 
 	internal fun createSkinPartSwitch(part: PlayerModelPart, opts: Options): FancySwitch =
 		FancySwitch(
@@ -118,14 +118,14 @@ object OptionsSectionBuilders {
 	private fun buildGeneralTab(root: UiBuilder, host: OptionsActionHost) {
 		val opts = host.options
 		val accent = ThemeManager.current.accent
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.general_quick")) {
-			VanillaOptionBinder.bindInto(this, opts.fov(), opts)
-			VanillaOptionBinder.bindInto(this, opts.renderDistance(), opts)
-			VanillaOptionBinder.bindInto(this, opts.framerateLimit(), opts)
-			VanillaOptionBinder.bindInto(this, opts.getSoundSourceOptionInstance(SoundSource.MASTER), opts)
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.general_quick"), columns = 2, compact = true) {
+			VanillaOptionBinder.bindInto(this, opts.fov(), opts, compactCell = true)
+			VanillaOptionBinder.bindInto(this, opts.renderDistance(), opts, compactCell = true)
+			VanillaOptionBinder.bindInto(this, opts.framerateLimit(), opts, compactCell = true)
+			VanillaOptionBinder.bindInto(this, opts.getSoundSourceOptionInstance(SoundSource.MASTER), opts, compactCell = true)
 		}
 
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.general_shortcuts")) {
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.general_shortcuts"), columns = 2, compact = true) {
 			navRow(stripEllipsis(VanillaOptionBinder.vanillaText("options.resourcepack")), icon = UiIcon.PACKAGE, iconBg = accent) {
 				host.openResourcePacks()
 			}
@@ -142,7 +142,7 @@ object OptionsSectionBuilders {
 			}
 		}
 
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.general_categories")) {
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.general_categories"), columns = 2, compact = true) {
 			for (tab in OptionsTab.entries) {
 				if (tab == OptionsTab.GENERAL) continue
 				navRow(title = tab.headerTitle(), icon = tab.icon, iconBg = accent) { host.selectTab(tab) }
@@ -157,41 +157,42 @@ object OptionsSectionBuilders {
 		} else {
 			null
 		}
-		root.section(header = VanillaOptionBinder.vanillaText("options.video.display.header"), footer = restartFooter) {
+		root.section(header = VanillaOptionBinder.vanillaText("options.video.display.header"), footer = restartFooter, columns = 2, compact = true) {
 			bindList(this, videoDisplaySpecs(opts, host), opts)
 		}
-		root.section(header = VanillaOptionBinder.vanillaText("options.video.quality.header")) {
+		root.section(header = VanillaOptionBinder.vanillaText("options.video.quality.header"), columns = 2, compact = true) {
 			bindList(this, videoQualitySpecs(opts, host), opts)
 		}
-		root.section(header = VanillaOptionBinder.vanillaText("options.video.preferences.header")) {
+		root.section(header = VanillaOptionBinder.vanillaText("options.video.preferences.header"), columns = 2, compact = true) {
 			bindList(this, videoPreferenceSpecs(opts), opts)
 		}
 	}
 
 	private fun buildSoundTab(root: UiBuilder, host: OptionsActionHost) {
 		val opts = host.options
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.sound_master")) {
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.sound_master"), columns = 2, compact = true) {
 			bindList(this, soundMasterSpecs(opts), opts)
 		}
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.sound_channels")) {
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.sound_channels"), columns = 2, compact = true) {
 			bindList(this, soundChannelSpecs(opts), opts)
 		}
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.sound_music")) {
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.sound_music"), columns = 2, compact = true) {
 			bindList(this, soundMusicSpecs(opts), opts)
 		}
 	}
 
 	private fun buildControlsTab(root: UiBuilder, host: OptionsActionHost) {
 		val opts = host.options
-		root.section(header = VanillaOptionBinder.vanillaText("options.mouse_settings.title")) {
+		root.section(header = VanillaOptionBinder.vanillaText("options.mouse_settings.title"), columns = 2, compact = true) {
 			bindList(this, mouseSpecs(opts), opts)
 		}
-		root.section(header = VanillaOptionBinder.vanillaText("controls.title")) {
+		root.section(header = VanillaOptionBinder.vanillaText("controls.title"), columns = 2, compact = true) {
 			bindList(this, controlsSpecs(opts), opts)
 			navRow(
 				title = VanillaOptionBinder.vanillaText("controls.keybinds.title"),
 				icon = UiIcon.KEYBOARD,
 				iconBg = ThemeManager.current.accent,
+				fullSpan = true,
 			) { host.selectTab(OptionsTab.KEYBINDS) }
 		}
 	}
@@ -229,53 +230,49 @@ object OptionsSectionBuilders {
 
 	private fun buildSkinTab(root: UiBuilder, host: OptionsActionHost) {
 		val opts = host.options
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.skin_parts")) {
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.skin_parts"), columns = 2, compact = true) {
 			for (part in PlayerModelPart.entries) {
 				control(createSkinPartSwitch(part, opts))
 			}
 		}
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.skin_hand")) {
-			VanillaOptionBinder.bindInto(this, opts.mainHand(), opts) { opts.broadcastOptions() }
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.skin_hand"), columns = 2, compact = true) {
+			VanillaOptionBinder.bindInto(this, opts.mainHand(), opts, compactCell = true) { opts.broadcastOptions() }
 		}
 	}
 
 	private fun buildChatTab(root: UiBuilder, host: OptionsActionHost) {
 		val opts = host.options
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.chat_general")) {
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.chat_general"), columns = 2, compact = true) {
 			bindList(this, chatGeneralSpecs(opts), opts)
 		}
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.chat_layout")) {
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.chat_layout"), columns = 2, compact = true) {
 			bindList(this, chatLayoutSpecs(opts), opts)
 		}
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.chat_safety")) {
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.chat_safety"), columns = 2, compact = true) {
 			bindList(this, chatSafetySpecs(opts), opts)
 		}
 	}
 
 	private fun buildAccessibilityTab(root: UiBuilder, host: OptionsActionHost) {
 		val opts = host.options
-		root.section(header = VanillaOptionBinder.vanillaText("options.font.title")) {
+		root.section(header = VanillaOptionBinder.vanillaText("options.font.title"), columns = 2, compact = true) {
 			bindList(this, fontSpecs(opts), opts)
 		}
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.accessibility_assist")) {
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.accessibility_assist"), columns = 2, compact = true) {
 			bindList(this, accessibilityAssistSpecs(opts), opts)
 		}
-		root.section(header = I18n.tr("fancyminecraft.gui.options.section.accessibility_comfort")) {
+		root.section(header = I18n.tr("fancyminecraft.gui.options.section.accessibility_comfort"), columns = 2, compact = true) {
 			bindList(this, accessibilityComfortSpecs(opts), opts)
 		}
 	}
 
 	private fun buildOnlineTab(root: UiBuilder, host: OptionsActionHost) {
 		val opts = host.options
-		root.section(header = VanillaOptionBinder.vanillaText("options.online.servers.header")) {
-			VanillaOptionBinder.bindInto(this, opts.allowServerListing(), opts)
-		}
-		root.section(header = VanillaOptionBinder.vanillaText("options.online.realms.header")) {
-			VanillaOptionBinder.bindInto(this, opts.realmsNotifications(), opts)
-		}
-		root.section(header = VanillaOptionBinder.vanillaText("options.online.friends.header")) {
-			VanillaOptionBinder.bindInto(this, opts.sharePresence(), opts)
-			VanillaOptionBinder.bindInto(this, opts.inGameNotification(), opts)
+		root.section(header = VanillaOptionBinder.vanillaText("options.online.title"), columns = 2, compact = true) {
+			VanillaOptionBinder.bindInto(this, opts.allowServerListing(), opts, compactCell = true)
+			VanillaOptionBinder.bindInto(this, opts.realmsNotifications(), opts, compactCell = true)
+			VanillaOptionBinder.bindInto(this, opts.sharePresence(), opts, compactCell = true)
+			VanillaOptionBinder.bindInto(this, opts.inGameNotification(), opts, compactCell = true)
 		}
 	}
 

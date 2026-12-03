@@ -1,12 +1,23 @@
 package net.theresa.fancymc
 
 import com.google.gson.Gson
+import com.mojang.blaze3d.font.GlyphInfo
+import net.minecraft.client.gui.GlyphSource
+import net.minecraft.client.gui.font.TextRenderable
+import net.minecraft.client.gui.font.glyphs.BakedGlyph
+import net.minecraft.network.chat.Style
+import net.minecraft.util.RandomSource
+import net.theresa.fancymc.components.FancyGroupedSection
 import net.theresa.fancymc.components.FancySlider
+import net.theresa.fancymc.components.FancyStepper
+import net.theresa.fancymc.components.FancySwitch
 import net.theresa.fancymc.components.ToastManager
 import net.theresa.fancymc.core.OverlayManager
 import net.theresa.fancymc.core.Rect
 import net.theresa.fancymc.core.UiContext
 import net.theresa.fancymc.core.UiInput
+import net.theresa.fancymc.font.HdFontEngine
+import net.theresa.fancymc.layout.GridLayout
 import net.theresa.fancymc.feature.gui.VanillaGuiConfig
 import net.theresa.fancymc.feature.gui.VanillaGuiFeature
 import net.theresa.fancymc.feature.gui.VanillaGuiSettings
@@ -274,5 +285,132 @@ class VanillaGuiTakeoverTest {
 		wrapped.text = "第一行\n第二行\n第三行\n第四行"
 		val h2 = wrapped.measureHeight(180f)
 		assertTrue(h2 > h1 * 2f, "WrappedTextNode 变更文本后必须失效缓存重新折行计算高度: h1=$h1, h2=$h2")
+	}
+
+	@Test
+	fun hdFontEngineRefreshesAndInvalidatesFallbackSourceSafelyOnReload() {
+		fun dummyGlyph(adv: Float): BakedGlyph = object : BakedGlyph {
+			private val info = GlyphInfo.simple(adv)
+			override fun info(): GlyphInfo = info
+			override fun createGlyph(
+				x: Float, y: Float, color: Int, shadowColor: Int,
+				style: Style, boldOffset: Float, shadowOffset: Float,
+			): TextRenderable.Styled? = null
+		}
+		val sourceV1 = object : GlyphSource {
+			override fun getGlyph(codePoint: Int): BakedGlyph = dummyGlyph(5f)
+			override fun getRandomGlyph(random: RandomSource, targetWidth: Int): BakedGlyph = dummyGlyph(5f)
+		}
+		val sourceV2 = object : GlyphSource {
+			override fun getGlyph(codePoint: Int): BakedGlyph = dummyGlyph(7f)
+			override fun getRandomGlyph(random: RandomSource, targetWidth: Int): BakedGlyph = dummyGlyph(7f)
+		}
+		val closedTextureSource = object : GlyphSource {
+			override fun getGlyph(codePoint: Int): BakedGlyph =
+				throw IllegalStateException("Texture does not exist, can't get it before something initializes it")
+			override fun getRandomGlyph(random: RandomSource, targetWidth: Int): BakedGlyph =
+				throw IllegalStateException("Texture does not exist, can't get it before something initializes it")
+		}
+
+		try {
+			val wrapped1 = HdFontEngine.wrapGlobalSource(sourceV1, updateDefaultFallback = true)
+			assertSame(sourceV1, HdFontEngine.getDefaultFallbackSource())
+			assertSame(sourceV1, HdFontEngine.unwrapFallbackSource(wrapped1))
+
+			// 模拟资源包重载：先失效旧源，再注册新 FontSet 源，必须立即替换而非死锁旧引用
+			HdFontEngine.invalidateDefaultFallbackSource()
+			assertNull(HdFontEngine.getDefaultFallbackSource())
+
+			val wrapped2 = HdFontEngine.wrapGlobalSource(sourceV2, updateDefaultFallback = true)
+			assertSame(sourceV2, HdFontEngine.getDefaultFallbackSource())
+			assertSame(sourceV2, HdFontEngine.unwrapFallbackSource(wrapped2))
+
+			// 模拟 uniform 字体源包装不覆写 defaultFallbackSource
+			HdFontEngine.wrapGlobalSource(sourceV1, updateDefaultFallback = false)
+			assertSame(sourceV2, HdFontEngine.getDefaultFallbackSource())
+
+			// 模拟原版纹理已关闭抛 IllegalStateException，安全降级绝不崩溃
+			val safeGlyph = HdFontEngine.safeFallbackGlyph(0x1200, closedTextureSource)
+			assertTrue(safeGlyph.info().getAdvance(false) > 0f)
+		} finally {
+			HdFontEngine.invalidateDefaultFallbackSource()
+		}
+	}
+
+	@Test
+	fun fancyStepperCyclesCleanlyAndOptionBinderAvoidsUnnecessaryDropdowns() {
+		assertEquals(
+			VanillaOptionBinder.DiscreteWidgetKind.STEPPER,
+			VanillaOptionBinder.chooseDiscreteWidgetKind(listOf("自动", "1", "2", "3", "4"), compactCell = true),
+			"界面尺寸（5 项）应使用步进控件而非下拉框",
+		)
+		assertEquals(
+			VanillaOptionBinder.DiscreteWidgetKind.SEGMENTED,
+			VanillaOptionBinder.chooseDiscreteWidgetKind(listOf("关", "流畅", "精致"), compactCell = true),
+			"极短 3 项枚举应使用直达分段器",
+		)
+		assertEquals(
+			VanillaOptionBinder.DiscreteWidgetKind.STEPPER,
+			VanillaOptionBinder.chooseDiscreteWidgetKind(listOf("流畅", "精致", "极佳", "自定义"), compactCell = true),
+			"4 项画质预设应使用步进控件而非下拉框",
+		)
+		assertEquals(
+			VanillaOptionBinder.DiscreteWidgetKind.DROPDOWN,
+			VanillaOptionBinder.chooseDiscreteWidgetKind((1..12).map { "音频设备 $it" }, compactCell = true),
+			"仅超长动态列表(>=9 项)才使用可搜索下拉框",
+		)
+
+		var lastIdx = -1
+		val stepper = FancyStepper(
+			options = listOf("自动", "1", "2", "3", "4"),
+			selectedIndex = 3,
+			label = "界面尺寸",
+			onChanged = { idx, _ -> lastIdx = idx },
+		)
+		stepper.layout(Rect(0f, 0f, 260f, 20f))
+		val ctx = UiContext(
+			rendererOrNull = null,
+			theme = UiTheme.DARK,
+			overlays = OverlayManager(),
+			toasts = ToastManager(),
+			deltaSeconds = 0.016f,
+			mouseX = 250.0,
+			mouseY = 10.0,
+			screenWidth = 800,
+			screenHeight = 500,
+			reducedMotion = true,
+			pointerAllowed = true,
+			focusedNode = null,
+		)
+		// 点击右侧 › 箭头：3 -> 4 -> 0（循环）
+		assertTrue(stepper.mouseClicked(ctx, 252.0, 10.0, UiInput.LEFT_BUTTON))
+		assertEquals(4, stepper.selectedIndex)
+		assertEquals(4, lastIdx)
+		assertTrue(stepper.mouseClicked(ctx, 252.0, 10.0, UiInput.LEFT_BUTTON))
+		assertEquals(0, stepper.selectedIndex)
+		// 右键逆切：0 -> 4
+		assertTrue(stepper.mouseClicked(ctx, 200.0, 10.0, UiInput.RIGHT_BUTTON))
+		assertEquals(4, stepper.selectedIndex)
+	}
+
+	@Test
+	fun compactTwoColumnSettingsSectionAndResponsiveGridIncreaseInformationDensity() {
+		val section = FancyGroupedSection(header = "视频显示", columns = 2, compact = true)
+		val switches = (1..6).map { FancySwitch("选项 $it") }
+		switches.forEach { section.addControlRow(it) }
+
+		val singleColH = section.measureHeight(340f)
+		val twoColH = section.measureHeight(580f)
+		assertTrue(twoColH < singleColH * 0.65f, "宽屏双列网格高度应显著低于窄屏单列以提升信息密度: two=$twoColH, one=$singleColH")
+
+		section.layout(Rect(0f, 0f, 580f, twoColH))
+		assertTrue(switches[0].bounds.right < switches[1].bounds.x, "同行左右两列控件不得重叠")
+		assertEquals(switches[0].bounds.y, switches[1].bounds.y, 1e-3f, "同行左右两列控件应严格水平齐平")
+
+		val grid = GridLayout(columns = 2, colGap = 6f, rowGap = 5f, minColumnWidth = 190f)
+		repeat(4) { grid.add(FancySwitch("语言 $it")) }
+		val gridWideH = grid.measureHeight(520f)
+		val gridNarrowH = grid.measureHeight(300f)
+		assertTrue(gridWideH < gridNarrowH * 0.65f, "响应式 GridLayout 在宽屏应自动双列、窄屏自动退回单列")
 	}
 }

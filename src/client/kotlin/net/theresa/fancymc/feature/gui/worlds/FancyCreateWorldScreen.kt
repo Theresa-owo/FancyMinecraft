@@ -113,17 +113,17 @@ class FancyCreateWorldScreen(
 
 			val difficulties = Difficulty.entries
 			val diffIdx = difficulties.indexOf(state.difficulty).coerceAtLeast(0)
-			val diffDropdown = dropdown(
-				label = Component.translatable("options.difficulty").string,
+			val diffControl = segmented(
 				options = difficulties.map { it.displayName.string },
 				selectedIndex = diffIdx,
+				label = Component.translatable("options.difficulty").string,
 				onChanged = { idx, _ ->
-					val target = difficulties.getOrNull(idx) ?: return@dropdown
+					val target = difficulties.getOrNull(idx) ?: return@segmented
 					state.difficulty = target
 					requestRebuild()
 				},
 			)
-			diffDropdown.enabled = !isHardcore && !isDebug
+			diffControl.enabled = !isHardcore && !isDebug
 
 			val commandsSwitch = switch(
 				label = Component.translatable("selectWorld.allowCommands").string,
@@ -159,17 +159,17 @@ class FancyCreateWorldScreen(
 				null
 			},
 		) {
-			val typeDropdown = dropdown(
-				label = Component.translatable("selectWorld.mapType").string,
+			val typeStepper = stepper(
 				options = presets.map { it.describePreset().string },
 				selectedIndex = selectedPresetIdx,
+				label = Component.translatable("selectWorld.mapType").string,
 				onChanged = { idx, _ ->
-					val chosen = presets.getOrNull(idx) ?: return@dropdown
+					val chosen = presets.getOrNull(idx) ?: return@stepper
 					state.worldType = chosen
 					requestRebuild()
 				},
 			)
-			typeDropdown.enabled = currentEntry.preset() != null
+			typeStepper.enabled = currentEntry.preset() != null
 
 			if (canCustomize) {
 				navRow(

@@ -206,7 +206,7 @@ object FancyKeyBindsPanel {
 
 		var totalRows = 0
 		for ((category, mappings) in byCategory) {
-			val section = FancyGroupedSection(header = category.label().string)
+			val section = FancyGroupedSection(header = category.label().string, columns = 2, compact = true)
 			for (mapping in mappings) {
 				section.addControlRow(KeyBindRow(mapping, controller))
 				totalRows++
@@ -243,9 +243,16 @@ class KeyBindRow(
 	private fun computeButtonRects(): Pair<Rect, Rect> {
 		val h = UiTokens.CONTROL_H
 		val y = bounds.y + (bounds.height - h) * 0.5f
-		val resetW = (FancyButton.estimateBodyWidth(resetText()) + 14f).coerceIn(34f, 56f)
-		val gap = 6f
-		val maxBindW = (bounds.width * 0.36f).coerceIn(72f, 118f)
+		val compactCell = bounds.width <= 330f
+		val ultraCompact = bounds.width <= 225f
+		val resetW = (FancyButton.estimateBodyWidth(resetText()) + (if (ultraCompact) 8f else if (compactCell) 10f else 14f))
+			.coerceIn(28f, if (ultraCompact) 34f else if (compactCell) 44f else 56f)
+		val gap = if (compactCell) 4f else 6f
+		val maxBindW = when {
+			ultraCompact -> (bounds.width * 0.30f).coerceIn(50f, 64f)
+			compactCell -> (bounds.width * 0.30f).coerceIn(58f, 82f)
+			else -> (bounds.width * 0.36f).coerceIn(72f, 118f)
+		}
 		val resetRect = Rect(bounds.right - resetW, y, resetW, h)
 		val bindRect = Rect(resetRect.x - gap - maxBindW, y, maxBindW, h)
 		return bindRect to resetRect
@@ -279,7 +286,8 @@ class KeyBindRow(
 
 		// 左侧动作名称（恒保持 BODY 字重）
 		val bodyH = r.styledLineHeight(TextStyle.BODY)
-		val maxLabelW = (bindRect.x - bounds.x - UiTokens.LABEL_CONTROL_GAP).coerceAtLeast(32f)
+		val labelGap = if (bounds.width <= 310f) 7f else UiTokens.LABEL_CONTROL_GAP
+		val maxLabelW = (bindRect.x - bounds.x - labelGap).coerceAtLeast(32f)
 		val labelCol = if (hasConflict && !isRecording) ColorUtil.mix(t.textPrimary, t.danger, 0.32f) else t.textPrimary
 		r.drawStyledText(
 			ctx.ellipsize(actionLabel(), maxLabelW),

@@ -80,7 +80,7 @@ internal object OptionsGlobalSearch {
 				}
 			}
 			if (matchedNodes.isNotEmpty()) {
-				val section = FancyGroupedSection(header = tab.headerTitle())
+				val section = FancyGroupedSection(header = tab.headerTitle(), columns = 2, compact = true)
 				for (node in matchedNodes) {
 					section.addControlRow(node)
 				}
@@ -100,10 +100,10 @@ internal object OptionsGlobalSearch {
 			}
 		}
 		if (seen.add(opts.mainHand()) && matchesOption(opts.mainHand(), skinTabLabel, tokens)) {
-			matchedSkin.add(VanillaOptionBinder.createNode(opts.mainHand(), opts) { opts.broadcastOptions() })
+			matchedSkin.add(VanillaOptionBinder.createNode(opts.mainHand(), opts, compactCell = true) { opts.broadcastOptions() })
 		}
 		if (matchedSkin.isNotEmpty()) {
-			val section = FancyGroupedSection(header = OptionsTab.SKIN.headerTitle())
+			val section = FancyGroupedSection(header = OptionsTab.SKIN.headerTitle(), columns = 2, compact = true)
 			for (node in matchedSkin) {
 				section.addControlRow(node)
 			}
