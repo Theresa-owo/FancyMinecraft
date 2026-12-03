@@ -93,8 +93,17 @@ object UiTokens {
 		return Rect(px / gs, py / gs, pw / gs, ph / gs)
 	}
 
-	fun formRightColWidth(availableWidth: Float): Float =
-		(availableWidth * 0.56f).coerceIn(136f, 240f).coerceAtMost((availableWidth - 76f).coerceAtLeast(96f))
+	fun formRightColWidth(availableWidth: Float): Float {
+		// 超紧凑双列格（<= 225px，如 1600×900@3x）：给左标题与右控件精确平衡空间
+		if (availableWidth <= 225f) {
+			return (availableWidth * 0.58f).coerceIn(96f, 130f).coerceAtMost((availableWidth - 48f).coerceAtLeast(82f))
+		}
+		// 标准双列单元格（225..330px，如 1920×1080@3x / 2560×1361@3x）
+		if (availableWidth <= 330f) {
+			return (availableWidth * 0.54f).coerceIn(112f, 162f).coerceAtMost((availableWidth - 62f).coerceAtLeast(92f))
+		}
+		return (availableWidth * 0.56f).coerceIn(136f, 240f).coerceAtMost((availableWidth - 76f).coerceAtLeast(96f))
+	}
 
 	/**
 	 * Refactoring UI 双层向下偏移控件微投影（Two-Part Offset Control Shadow）：
@@ -229,7 +238,7 @@ object UiTokens {
 				box.y + 0.65f,
 				box.width - rad * 1.5f,
 				0.85f,
-				ColorUtil.withAlpha(0xFF020617.toInt(), innerLipAlpha),
+				ColorUtil.withAlpha(0xFF09090B.toInt(), innerLipAlpha),
 			)
 		}
 		if (ColorUtil.alpha(borderArgb) > 4) {

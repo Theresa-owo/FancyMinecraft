@@ -116,7 +116,7 @@ void main() {
         // 顶部柔和自然顶光镜面微晕，赋予悬浮毛玻璃卡片细腻光学厚度
         float vNorm = clamp(localPos.y / max(rectSize.y, 1.0), 0.0, 1.0);
         float topSheen = smoothstep(0.48, 0.0, vNorm);
-        vec3 sheenCol = isLightSurface ? vec3(1.0, 1.0, 1.0) : vec3(0.76, 0.85, 0.98);
+        vec3 sheenCol = isLightSurface ? vec3(1.0, 1.0, 1.0) : vec3(0.92, 0.92, 0.94);
         float sheenAmt = isLightSurface ? 0.13 : 0.06;
         composed = mix(composed, sheenCol, topSheen * sheenAmt);
     }

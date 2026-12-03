@@ -183,7 +183,7 @@ class UiCoreTest {
 
 	@Test
 	fun allSdfIconsEvaluateFiniteDistances() {
-		assertEquals(42, UiIcon.entries.size)
+		assertEquals(43, UiIcon.entries.size)
 		for (icon in UiIcon.entries) {
 			assertTrue(UiIcons.sampleSignedDistance(icon, 0f, 0f).isFinite())
 			assertTrue(UiIcons.sampleSignedDistance(icon, 0.9f, 0.9f).isFinite())
@@ -985,8 +985,13 @@ class UiCoreTest {
 				wellLum < cardLum && cardLum < raisedLum && raisedLum < popLum,
 				"${dark.id} 必须满足 Lighter = Closer 景深定律: well=$wellLum, card=$cardLum, raised=$raisedLum, pop=$popLum",
 			)
-			assertTrue(ColorUtil.blue(dark.cardBg) > ColorUtil.red(dark.cardBg), "${dark.id} 中性底色应携带冷蓝岩饱和度")
 		}
+		// 深色主题（DARK）严格保持纯净中性深炭灰（零明显蓝偏，|B - R| <= 6），午夜主题（MIDNIGHT）保留深海夜蓝特色
+		for (surface in listOf(UiTheme.DARK.windowBg, UiTheme.DARK.cardBg, UiTheme.DARK.controlSurface, UiTheme.DARK.popoverBg)) {
+			val blueCast = kotlin.math.abs(ColorUtil.blue(surface) - ColorUtil.red(surface))
+			assertTrue(blueCast <= 6, "UiTheme.DARK 应保持纯净中性深炭灰而非发蓝: color=0x${Integer.toHexString(surface)}, |B-R|=$blueCast")
+		}
+		assertTrue(ColorUtil.blue(UiTheme.MIDNIGHT.cardBg) > ColorUtil.red(UiTheme.MIDNIGHT.cardBg), "MIDNIGHT 午夜主题保留冷蓝深海调性")
 	}
 
 	@Test

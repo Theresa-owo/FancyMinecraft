@@ -90,37 +90,37 @@ data class UiTheme(
 			danger = 0xFFEF4444.toInt(),
 		)
 
-		/** 预设 2：深色（Cool Slate 通透微玻璃层级：告别死黑砖块，背后毛玻璃光晕温柔透出） */
+		/** 预设 2：深色（纯净中性深炭灰通透微玻璃：零偏蓝塑料感，与任意游戏场景色温自然融合） */
 		val DARK = UiTheme(
 			id = "fancy_dark",
 			displayNameKey = "fancyminecraft.theme.fancy_dark",
 			lightTheme = false,
-			backdrop = 0x1E020617,
-			windowBg = 0xCE161B24.toInt(),          // 深岩底板
-			sidebarBg = 0xB811151D.toInt(),         // 内敛侧栏
-			topbarBg = 0xDA181E28.toInt(),
-			cardBg = 0x5E242D3C.toInt(),            // 37% 轻透冷岩蓝微玻璃（Lighter = Closer，彻底告别大黑块）
-			cardHoverBg = 0x7E303C4F.toInt(),
-			popoverBg = 0xEE3C485E.toInt(),         // 顶层悬浮气泡明度最高一级
-			controlBg = 0x6A141A24.toInt(),         // 42% 轻透凹陷槽位（比卡片更深一级但完全透光）
-			controlHoverBg = 0x821C2432.toInt(),
-			controlSurface = 0x8A313C50.toInt(),    // 54% 通透凸起交互表面（比卡片更亮一级）
-			controlSurfaceHover = 0xA63D4B63.toInt(),
-			tileBg = 0xA41B2230.toInt(),
-			canvasBg = 0xB8141924.toInt(),
+			backdrop = 0x2008080A,
+			windowBg = 0xD2161618.toInt(),          // 纯净深炭底板（零蓝偏）
+			sidebarBg = 0xBC111113.toInt(),         // 内敛炭黑侧栏
+			topbarBg = 0xDC18181A.toInt(),
+			cardBg = 0x62242426.toInt(),            // 38% 轻透中性炭灰微玻璃（Lighter = Closer，彻底告别偏蓝卡与黑块）
+			cardHoverBg = 0x842F2F32.toInt(),
+			popoverBg = 0xEE36363A.toInt(),         // 顶层悬浮气泡明度最高一级
+			controlBg = 0x6E131315.toInt(),         // 43% 轻透凹陷炭黑槽位（比卡片更深一级且通透）
+			controlHoverBg = 0x861D1D20.toInt(),
+			controlSurface = 0x8E2E2E31.toInt(),    // 56% 通透凸起中性炭灰交互面（比卡片更亮一级）
+			controlSurfaceHover = 0xAA3A3A3E.toInt(),
+			tileBg = 0xA81D1D20.toInt(),
+			canvasBg = 0xBA141416.toInt(),
 			accent = 0xFF3B82F6.toInt(),
 			accentHover = 0xFF60A5FA.toInt(),
 			accentSoft = 0x2E3B82F6,
 			focusRing = 0xFF3B82F6.toInt(),
 			switchOn = 0xFF10B981.toInt(),
-			segmentThumb = 0xB83C4961.toInt(),
-			textPrimary = 0xFFF1F5F9.toInt(),       // Slate-100 柔和亮白
-			textSecondary = 0xFFA5B4C8.toInt(),     // 略提亮的冷银灰，确保在通透微玻璃上轻松易读
-			textMuted = 0xFF7B8CA3.toInt(),         // 退后元数据色（保持可读性）
-			separator = 0x22CBD5E1,
-			border = 0x5264748B.toInt(),            // 32% 细腻玻璃受光描边
-			borderStrong = 0x7C8396B2.toInt(),
-			shadow = 0x50020617,
+			segmentThumb = 0xC03C3C40.toInt(),
+			textPrimary = 0xFFF4F4F5.toInt(),       // 纯净柔白主文字
+			textSecondary = 0xFFB2B2B8.toInt(),     // 纯净中性银灰次级文字
+			textMuted = 0xFF84848B.toInt(),         // 退后元数据中性灰
+			separator = 0x22FFFFFF,
+			border = 0x489E9EA6.toInt(),            // 28% 细腻中性玻璃受光描边
+			borderStrong = 0x70B4B4BC.toInt(),
+			shadow = 0x56000000,
 			success = 0xFF34D399.toInt(),
 			warning = 0xFFFBBF24.toInt(),
 			danger = 0xFFF87171.toInt(),

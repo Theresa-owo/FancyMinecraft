@@ -72,7 +72,7 @@ object PersonalizationRegistry {
 
 	private fun themePreviewSwatch(preset: UiTheme): Int = when (preset.id) {
 		UiTheme.LIGHT.id -> 0xFFF4F6FA.toInt()
-		UiTheme.DARK.id -> 0xFF262D3B.toInt()
+		UiTheme.DARK.id -> 0xFF262629.toInt()
 		UiTheme.MIDNIGHT.id -> 0xFF0A0F1A.toInt()
 		else -> preset.windowBg
 	}
