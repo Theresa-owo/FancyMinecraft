@@ -13,6 +13,7 @@
     "PostChainMixin",
     "GameRendererMixin",
     "FramerateLimitTrackerMixin",
+    "accessor.FontAccessor",
     "accessor.OptionInstanceAccessor",
     "accessor.TooltipAccessor",
     "accessor.OptionsScreenAccessor",

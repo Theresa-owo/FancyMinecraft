@@ -4,10 +4,12 @@ import com.mojang.renderpearl.api.pipeline.RenderPipeline
 import com.mojang.renderpearl.api.textures.GpuTextureView
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
+import net.minecraft.client.gui.GlyphSource
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.font.TextRenderable
 import net.minecraft.client.gui.navigation.ScreenRectangle
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState
+import net.minecraft.network.chat.FontDescription
 import net.minecraft.network.chat.Style
 import net.theresa.fancymc.config.ClarityMode
 import net.theresa.fancymc.core.Rect
@@ -15,6 +17,7 @@ import net.theresa.fancymc.font.HdFontConfig
 import net.theresa.fancymc.config.FancyConfig
 import net.theresa.fancymc.config.WindowMaterial
 import net.theresa.fancymc.font.HdFontEngine
+import net.theresa.fancymc.mixin.accessor.FontAccessor
 import org.joml.Matrix3x2f
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -213,9 +216,21 @@ class Blaze3DUiRenderer(
 		)
 	}
 
+	/**
+	 * 实时通过 [Font] 的 [Font.Provider] 查询当前最新存活的默认原版回退源（自动解包代理层），
+	 * 彻底杜绝资源包重载或语言切换后仍引用已关闭旧 `FontSet` 导致 `Texture does not exist` 崩溃。
+	 */
+	private fun resolveLiveFallbackSource(): GlyphSource? {
+		val live = runCatching {
+			val provider = ((font as Any) as FontAccessor).`fancymc$getProvider`()
+			HdFontEngine.unwrapFallbackSource(provider.glyphs(FontDescription.DEFAULT))
+		}.getOrNull()
+		return live ?: HdFontEngine.getDefaultFallbackSource()
+	}
+
 	override fun drawText(text: String, x: Float, y: Float, argb: Int, shadow: Boolean) {
 		if (text.isEmpty() || ColorUtil.alpha(argb) <= 3 || isScissorEmpty()) return
-		if (HdFontConfig.enabled && HdFontEngine.getDefaultFallbackSource() != null && !text.contains('§')) {
+		if (HdFontConfig.enabled && resolveLiveFallbackSource() != null && !text.contains('§')) {
 			drawStyledTextInternal(text, x, y, TextStyle.BODY, argb, shadow)
 			return
 		}
@@ -256,7 +271,7 @@ class Blaze3DUiRenderer(
 	}
 
 	private fun drawStyledTextInternal(text: String, x: Float, y: Float, style: TextStyle, argb: Int, shadow: Boolean) {
-		val fallback = HdFontEngine.getDefaultFallbackSource()
+		val fallback = resolveLiveFallbackSource()
 		if (!HdFontConfig.enabled || fallback == null) {
 			if (style == TextStyle.BODY) {
 				graphics.text(font, text, floor(x).toInt(), floor(y).toInt(), argb, shadow)
@@ -371,7 +386,7 @@ class Blaze3DUiRenderer(
 
 	override fun styledTextWidth(text: String, style: TextStyle): Float {
 		if (text.isEmpty()) return 0f
-		val fallback = HdFontEngine.getDefaultFallbackSource()
+		val fallback = resolveLiveFallbackSource()
 		if (!HdFontConfig.enabled || fallback == null || (style == TextStyle.BODY && text.contains('§'))) {
 			return if (style == TextStyle.BODY) {
 				textWidth(text)

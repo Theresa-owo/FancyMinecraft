@@ -17,6 +17,7 @@ import net.theresa.fancymc.config.ClarityMode
 import net.theresa.fancymc.i18n.I18n
 import net.theresa.fancymc.render.FontWeight
 import net.theresa.fancymc.render.TextStyle
+import org.slf4j.LoggerFactory
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Collections
@@ -80,6 +81,11 @@ object HdFontEngine {
 
 	@Volatile
 	private var defaultFallbackSource: GlyphSource? = null
+
+	@Volatile
+	private var loggedFallbackTextureWarning = false
+
+	private val logger = LoggerFactory.getLogger("FancyMinecraft/HdFont")
 
 	private var atlasGeneration = 0
 	private var dirtyFaces = false
@@ -182,11 +188,22 @@ object HdFontEngine {
 
 	fun getHdSampler(view: GpuTextureView?): GpuSampler? = if (view == null) null else hdTextureSamplers[view]
 
-	fun wrapGlobalSource(fallback: GlyphSource): GlyphSource {
-		if (defaultFallbackSource == null) {
-			defaultFallbackSource = fallback
+	fun wrapGlobalSource(fallback: GlyphSource, updateDefaultFallback: Boolean = true): GlyphSource {
+		val raw = unwrapFallbackSource(fallback)
+		if (updateDefaultFallback) {
+			defaultFallbackSource = raw
+			loggedFallbackTextureWarning = false
 		}
-		return HdGlobalGlyphSource(fallback)
+		return HdGlobalGlyphSource(raw)
+	}
+
+	/** 从可能被高清引擎包装的 [GlyphSource] 中安全解包出底层原版回退源。 */
+	fun unwrapFallbackSource(source: GlyphSource): GlyphSource =
+		if (source is HdGlobalGlyphSource) source.original else source
+
+	/** 在资源包重载或原版 `CachedFontProvider.invalidate()` 时立即清除旧回退源，防止触碰已关闭的 `FontSet`。 */
+	fun invalidateDefaultFallbackSource() {
+		defaultFallbackSource = null
 	}
 
 	fun getDefaultFallbackSource(): GlyphSource? = defaultFallbackSource
@@ -195,9 +212,9 @@ object HdFontEngine {
 	 * 标准默认路径（相位于 0），供常规测量与缺省调用使用。
 	 */
 	fun getGlyph(codePoint: Int, fallback: GlyphSource): BakedGlyph {
-		if (!HdFontConfig.enabled) return fallback.getGlyph(codePoint)
-		if (codePoint < 0x20 || codePoint in 0xE000..0xF8FF) return fallback.getGlyph(codePoint)
-		return tryGetSubpixelGlyph(codePoint, phase = 0) ?: fallback.getGlyph(codePoint)
+		if (!HdFontConfig.enabled) return safeFallbackGlyph(codePoint, fallback)
+		if (codePoint < 0x20 || codePoint in 0xE000..0xF8FF) return safeFallbackGlyph(codePoint, fallback)
+		return tryGetSubpixelGlyph(codePoint, phase = 0) ?: safeFallbackGlyph(codePoint, fallback)
 	}
 
 	/**
@@ -267,14 +284,14 @@ object HdFontEngine {
 	 * 为 FancyMC UI 提供多字号原生清晰排版字形（支持 4-Phase 相位）。
 	 */
 	fun getStyledGlyph(codePoint: Int, style: TextStyle, phase: Int, fallback: GlyphSource): BakedGlyph {
-		if (!HdFontConfig.enabled) return fallback.getGlyph(codePoint)
+		if (!HdFontConfig.enabled) return safeFallbackGlyph(codePoint, fallback)
 		if (style == TextStyle.BODY) {
-			return tryGetSubpixelGlyph(codePoint, phase) ?: fallback.getGlyph(codePoint)
+			return tryGetSubpixelGlyph(codePoint, phase) ?: safeFallbackGlyph(codePoint, fallback)
 		}
-		if (codePoint < 0x20 || codePoint in 0xE000..0xF8FF) return fallback.getGlyph(codePoint)
+		if (codePoint < 0x20 || codePoint in 0xE000..0xF8FF) return safeFallbackGlyph(codePoint, fallback)
 
 		syncIfDirtyOnRenderThread()
-		if (faces.isEmpty()) return fallback.getGlyph(codePoint)
+		if (faces.isEmpty()) return safeFallbackGlyph(codePoint, fallback)
 
 		val clampedPhase = if (HdFontConfig.clarityMode == ClarityMode.SUBPIXEL_4X_1X) phase.coerceIn(0, 3) else 0
 		val cacheKey = styledSubpixelKey(style, clampedPhase, codePoint)
@@ -284,7 +301,7 @@ object HdFontEngine {
 				cacheHits++
 				return it
 			}
-			if (missingCache.contains(codePoint)) return fallback.getGlyph(codePoint)
+			if (missingCache.contains(codePoint)) return safeFallbackGlyph(codePoint, fallback)
 
 			val targetPt = HdFontConfig.fontSizePt * (style.ptScale / TextStyle.BODY.ptScale)
 			val guiScale = activeGuiScale.coerceAtLeast(1)
@@ -296,7 +313,7 @@ object HdFontEngine {
 				return if (measured != null) {
 					EmptyHdGlyph(advanceFromMeasured(measured.advancePx, effScale))
 				} else {
-					fallback.getGlyph(codePoint)
+					safeFallbackGlyph(codePoint, fallback)
 				}
 			}
 
@@ -318,7 +335,7 @@ object HdFontEngine {
 			}
 
 			missingCache.add(codePoint)
-			return fallback.getGlyph(codePoint)
+			return safeFallbackGlyph(codePoint, fallback)
 		}
 	}
 
@@ -371,11 +388,14 @@ object HdFontEngine {
 
 	@Synchronized
 	fun onFontResourcesReloaded() {
+		defaultFallbackSource = null
+		loggedFallbackTextureWarning = false
 		dirtyAtlas = true
 	}
 
 	@Synchronized
 	fun shutdown() {
+		defaultFallbackSource = null
 		releaseAtlasPagesLocked()
 		closeFacesLocked()
 		clearGlyphCachesLocked()
@@ -613,7 +633,22 @@ object HdFontEngine {
 	fun styledSubpixelKey(style: TextStyle, phase: Int, codePoint: Int): Int =
 		(((style.ordinal shl 2) or (phase and 0x3)) shl 22) or (codePoint and 0x3FFFFF)
 
-	private class HdGlobalGlyphSource(private val original: GlyphSource) : GlyphSource {
+	/**
+	 * 安全回退至原版 [GlyphSource]：防御极端资源重载窗口或外部纹理提前释放导致的 `IllegalStateException`，
+	 * 绝不允许单个生僻 Unicode 字符烘焙失败拖垮客户端渲染线程。
+	 */
+	fun safeFallbackGlyph(codePoint: Int, fallback: GlyphSource): BakedGlyph =
+		try {
+			fallback.getGlyph(codePoint)
+		} catch (e: IllegalStateException) {
+			if (!loggedFallbackTextureWarning) {
+				loggedFallbackTextureWarning = true
+				logger.warn("原版回退字体纹理在重载边界尚未就绪（codePoint=U+{}），已降级为空白占位避免崩溃", Integer.toHexString(codePoint), e)
+			}
+			EmptyHdGlyph(6f)
+		}
+
+	private class HdGlobalGlyphSource(val original: GlyphSource) : GlyphSource {
 		override fun getGlyph(codePoint: Int): BakedGlyph = getGlyph(codePoint, original)
 
 		override fun getRandomGlyph(random: RandomSource, targetWidth: Int): BakedGlyph {
@@ -623,7 +658,11 @@ object HdFontEngine {
 					return pick
 				}
 			}
-			return original.getRandomGlyph(random, targetWidth)
+			return try {
+				original.getRandomGlyph(random, targetWidth)
+			} catch (_: IllegalStateException) {
+				EmptyHdGlyph(targetWidth.coerceAtLeast(4).toFloat())
+			}
 		}
 	}
 
