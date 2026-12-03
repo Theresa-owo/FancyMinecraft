@@ -148,6 +148,7 @@ abstract class FancyDialogScreen(
 		val titleH = r.styledLineHeight(TextStyle.TITLE)
 		val headerH = if (icon != null) 42f else 34f
 		val titleY = dialogRect.y + (headerH - titleH) * 0.5f
+		val titleScale = TextStyle.BODY.ptScale / TextStyle.TITLE.ptScale
 		if (icon != null) {
 			val tint = dialogIconTint ?: t.accent
 			val badgeSize = 22f
@@ -160,10 +161,10 @@ abstract class FancyDialogScreen(
 			r.drawIcon(icon, bx + badgeSize * 0.5f, by + badgeSize * 0.5f, 11.5f, ColorUtil.multiplyAlpha(tint, alphaMul))
 			val tx = bx + badgeSize + 9f
 			val availW = (dialogRect.right - tx - 16f).coerceAtLeast(48f)
-			r.drawStyledText(ctx.ellipsize(dialogTitle(), availW), tx, titleY, TextStyle.TITLE, ColorUtil.multiplyAlpha(t.textPrimary, alphaMul))
+			r.drawStyledText(ctx.ellipsize(dialogTitle(), availW * titleScale), tx, titleY, TextStyle.TITLE, ColorUtil.multiplyAlpha(t.textPrimary, alphaMul))
 		} else if (centerHeader) {
 			r.drawCenteredStyledText(
-				ctx.ellipsize(dialogTitle(), dialogRect.width - 32f),
+				ctx.ellipsize(dialogTitle(), (dialogRect.width - 32f) * titleScale),
 				dialogRect.centerX,
 				titleY,
 				TextStyle.TITLE,
@@ -171,7 +172,7 @@ abstract class FancyDialogScreen(
 			)
 		} else {
 			r.drawStyledText(
-				ctx.ellipsize(dialogTitle(), dialogRect.width - 32f),
+				ctx.ellipsize(dialogTitle(), (dialogRect.width - 32f) * titleScale),
 				dialogRect.x + 16f,
 				titleY,
 				TextStyle.TITLE,
@@ -238,11 +239,15 @@ abstract class FancyDialogScreen(
 		var customColor: Int? = null,
 	) : UiNode() {
 		private var cachedWidth: Float = -1f
+		private var cachedText: String = ""
+		private var cachedStyle: TextStyle = style
 		private var cachedLines: List<String> = emptyList()
 
 		private fun linesFor(width: Float): List<String> {
 			val safeW = width.coerceAtLeast(48f)
-			if (abs(cachedWidth - safeW) < 0.5f && cachedLines.isNotEmpty()) return cachedLines
+			if (abs(cachedWidth - safeW) < 0.5f && cachedText == text && cachedStyle == style && cachedLines.isNotEmpty()) {
+				return cachedLines
+			}
 			val out = ArrayList<String>()
 			val cur = StringBuilder()
 			for (ch in text) {
@@ -261,6 +266,8 @@ abstract class FancyDialogScreen(
 			}
 			if (cur.isNotEmpty()) out.add(cur.toString())
 			cachedWidth = safeW
+			cachedText = text
+			cachedStyle = style
 			cachedLines = out
 			return out
 		}

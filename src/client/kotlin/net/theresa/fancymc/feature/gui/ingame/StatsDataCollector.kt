@@ -54,23 +54,36 @@ internal object StatsDataCollector {
 		Stats.ITEM_DROPPED,
 	)
 
-	/** 计算当前统计数据轻量指纹，用于检测服务端异步统计回包到达。 */
+	/** 计算当前统计数据轻量指纹，用于检测服务端异步统计回包到达（仅扫描已收录条目，杜绝污染注册表缓存）。 */
 	fun computeFingerprint(stats: StatsCounter): Long {
 		var hash = 17L
 		for (stat in Stats.CUSTOM) {
 			val v = stats.getValue(stat)
-			if (v != 0) hash = hash * 31L + v
+			if (v != 0) hash = hash * 31L + stat.hashCode() * 13L + v
 		}
 		for (entity in BuiltInRegistries.ENTITY_TYPE) {
-			val k = stats.getValue(Stats.ENTITY_KILLED.get(entity))
-			val kb = stats.getValue(Stats.ENTITY_KILLED_BY.get(entity))
-			if (k != 0 || kb != 0) hash = hash * 31L + k * 7L + kb
+			if (Stats.ENTITY_KILLED.contains(entity)) {
+				val k = stats.getValue(Stats.ENTITY_KILLED.get(entity))
+				if (k != 0) hash = hash * 31L + entity.hashCode() * 7L + k
+			}
+			if (Stats.ENTITY_KILLED_BY.contains(entity)) {
+				val kb = stats.getValue(Stats.ENTITY_KILLED_BY.get(entity))
+				if (kb != 0) hash = hash * 31L + entity.hashCode() * 11L + kb
+			}
+		}
+		for (block in BuiltInRegistries.BLOCK) {
+			if (Stats.BLOCK_MINED.contains(block)) {
+				val m = stats.getValue(Stats.BLOCK_MINED.get(block))
+				if (m != 0) hash = hash * 31L + block.hashCode() * 5L + m
+			}
 		}
 		for (item in BuiltInRegistries.ITEM) {
-			val u = stats.getValue(Stats.ITEM_USED.get(item))
-			val c = stats.getValue(Stats.ITEM_CRAFTED.get(item))
-			val p = stats.getValue(Stats.ITEM_PICKED_UP.get(item))
-			if (u != 0 || c != 0 || p != 0) hash = hash * 31L + u + c + p
+			for (type in itemStatTypes) {
+				if (type.contains(item)) {
+					val v = stats.getValue(type.get(item))
+					if (v != 0) hash = hash * 31L + type.hashCode() * 3L + item.hashCode() + v
+				}
+			}
 		}
 		return hash
 	}

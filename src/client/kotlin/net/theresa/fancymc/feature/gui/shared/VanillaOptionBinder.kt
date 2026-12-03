@@ -106,10 +106,11 @@ object VanillaOptionBinder {
 			}
 		}
 
-		// 2. 滑块型值域（排除明确要求以循环按钮呈现的混合型值域，如自动 GUI 缩放）
+		// 2. 滑块型值域（遵循原版 applyValueImmediately：高开销选项松手提交，且仅松手写盘避免拖动卡顿）
 		val forceCycle = valueSet is OptionInstance.SliderableOrCyclableValueSet<*> && valueSet.createCycleButton()
 		if (valueSet is OptionInstance.SliderableValueSet<*> && !forceCycle) {
 			val sliderSet = valueSet as OptionInstance.SliderableValueSet<T>
+			val applyImmediately = sliderSet.applyValueImmediately()
 			if (sliderSet is OptionInstance.IntRangeBase) {
 				val intOpt = option as OptionInstance<Int>
 				val minVal = sliderSet.minInclusive()
@@ -125,11 +126,23 @@ object VanillaOptionBinder {
 						formatValueText(intOpt, iv)
 					},
 					onChanged = { fv ->
+						if (applyImmediately) {
+							val iv = fv.roundToInt().coerceIn(minVal, maxVal)
+							if (intOpt.get() != iv) {
+								intOpt.set(iv)
+								onAfterChange?.invoke(iv as T)
+							}
+						}
+					},
+					onCommit = { fv ->
 						val iv = fv.roundToInt().coerceIn(minVal, maxVal)
-						if (intOpt.get() != iv) {
+						val changed = intOpt.get() != iv
+						if (changed) {
 							intOpt.set(iv)
-							options?.save()
 							onAfterChange?.invoke(iv as T)
+						}
+						if (changed || applyImmediately) {
+							options?.save()
 						}
 					},
 				).apply {
@@ -149,11 +162,23 @@ object VanillaOptionBinder {
 					formatValueText(option, mapped)
 				},
 				onChanged = { norm ->
+					if (applyImmediately) {
+						val mapped = sliderSet.fromSliderValue(norm.toDouble().coerceIn(0.0, 1.0))
+						if (option.get() != mapped) {
+							option.set(mapped)
+							onAfterChange?.invoke(mapped)
+						}
+					}
+				},
+				onCommit = { norm ->
 					val mapped = sliderSet.fromSliderValue(norm.toDouble().coerceIn(0.0, 1.0))
-					if (option.get() != mapped) {
+					val changed = option.get() != mapped
+					if (changed) {
 						option.set(mapped)
-						options?.save()
 						onAfterChange?.invoke(mapped)
+					}
+					if (changed || applyImmediately) {
+						options?.save()
 					}
 				},
 			).apply {

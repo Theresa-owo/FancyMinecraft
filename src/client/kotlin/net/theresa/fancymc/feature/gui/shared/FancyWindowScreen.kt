@@ -264,14 +264,15 @@ abstract class FancyWindowScreen(
 		val titleText = headerTitle()
 		val sub = headerSubtitle()
 		val headH = r.styledLineHeight(TextStyle.HEADLINE)
+		val headScale = TextStyle.BODY.ptScale / TextStyle.HEADLINE.ptScale
 		if (sub.isNullOrEmpty()) {
 			val ty = headerRect.y + (headerRect.height - headH) * 0.5f
-			r.drawStyledText(ctx.ellipsize(titleText, availTitleW), titleStartX, ty, TextStyle.HEADLINE, ColorUtil.multiplyAlpha(t.textPrimary, alphaMul))
+			r.drawStyledText(ctx.ellipsize(titleText, availTitleW * headScale), titleStartX, ty, TextStyle.HEADLINE, ColorUtil.multiplyAlpha(t.textPrimary, alphaMul))
 		} else {
 			val capH = r.styledLineHeight(TextStyle.CAPTION)
 			val blockH = headH + capH + 1.5f
 			val topY = headerRect.y + (headerRect.height - blockH) * 0.5f
-			r.drawStyledText(ctx.ellipsize(titleText, availTitleW), titleStartX, topY, TextStyle.HEADLINE, ColorUtil.multiplyAlpha(t.textPrimary, alphaMul))
+			r.drawStyledText(ctx.ellipsize(titleText, availTitleW * headScale), titleStartX, topY, TextStyle.HEADLINE, ColorUtil.multiplyAlpha(t.textPrimary, alphaMul))
 			r.drawStyledText(ctx.ellipsize(sub, availTitleW), titleStartX, topY + headH + 1.5f, TextStyle.CAPTION, ColorUtil.multiplyAlpha(t.textSecondary, alphaMul))
 		}
 		searchField?.render(ctx)

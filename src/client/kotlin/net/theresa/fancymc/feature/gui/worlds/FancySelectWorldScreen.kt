@@ -279,7 +279,7 @@ class FancySelectWorldScreen(
 	}
 
 	private fun selectedSummary(): LevelSummary? =
-		selectedLevelId?.let { id -> allWorlds.firstOrNull { it.levelId == id } }
+		selectedLevelId?.let { id -> filteredWorlds.firstOrNull { it.levelId == id } }
 
 	private fun selectWorld(levelId: String) {
 		if (selectedLevelId == levelId) return

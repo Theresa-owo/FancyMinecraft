@@ -348,12 +348,13 @@ class FancyMultiplayerScreen(
 
 	private fun selectedSavedServer(): ServerData? {
 		val savedSel = selection as? Selection.Saved ?: return null
-		return controller.savedServerAt(savedSel.index)
+		// 仅允许操作当前搜索结果中可见的条目，杜绝过滤隐藏后的幽灵误删
+		return savedRowBindings.firstOrNull { it.index == savedSel.index }?.server
 	}
 
 	private fun selectedLanServer(): LanServer? {
 		val lanSel = selection as? Selection.Lan ?: return null
-		return controller.lanServerByAddress(lanSel.address)
+		return lanRowBindings.firstOrNull { it.lan.address == lanSel.address }?.lan
 	}
 
 	private fun showSavedServerMenu(ctx: UiContext, mouseX: Double, mouseY: Double, index: Int, server: ServerData) {

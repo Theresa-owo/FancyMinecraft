@@ -79,11 +79,16 @@ object IngameTakeoverModule : GuiTakeoverModule {
 			val screenAcc = (original as Any) as PackSelectionScreenAccessor
 			val modelAcc = (screenAcc.`fancymc$getModel`() as Any) as PackSelectionModelAccessor
 			val fallbackParent = runCatching { Minecraft.getInstance().gui.screen() }.getOrNull()
+			val packDir = screenAcc.`fancymc$getPackDir`()
+			val repository = modelAcc.`fancymc$getRepository`()
+			val output = modelAcc.`fancymc$getOutput`()
+			// 关闭被替换原版 PackSelectionScreen 构造期已打开的 WatchService，防止 OS 句柄泄漏及 Windows 临时数据包目录删不掉
+			runCatching { screenAcc.`fancymc$invokeCloseWatcher`() }
 			return FancyPackSelectionScreen(
 				title = original.title,
-				repository = modelAcc.`fancymc$getRepository`(),
-				output = modelAcc.`fancymc$getOutput`(),
-				packDir = screenAcc.`fancymc$getPackDir`(),
+				repository = repository,
+				output = output,
+				packDir = packDir,
 				fallbackParent = fallbackParent,
 			)
 		}

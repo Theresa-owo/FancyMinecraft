@@ -123,7 +123,12 @@ class FancyTitleScreen : FancyScreenBase(Component.translatable("narrator.screen
 			text = I18n.tr("fancyminecraft.title_screen.multiplayer"),
 			icon = UiIcon.GLOBE,
 		) {
-			minecraft.gui.setScreen(JoinMultiplayerScreen(this))
+			val target = if (minecraft.options.skipMultiplayerWarning) {
+				JoinMultiplayerScreen(this)
+			} else {
+				net.minecraft.client.gui.screens.multiplayer.SafetyScreen(this)
+			}
+			minecraft.gui.setScreen(target)
 		}.apply {
 			enabled = mpAllowed
 			if (!mpAllowed) {

@@ -1,6 +1,12 @@
 package net.theresa.fancymc
 
 import com.google.gson.Gson
+import net.theresa.fancymc.components.FancySlider
+import net.theresa.fancymc.components.ToastManager
+import net.theresa.fancymc.core.OverlayManager
+import net.theresa.fancymc.core.Rect
+import net.theresa.fancymc.core.UiContext
+import net.theresa.fancymc.core.UiInput
 import net.theresa.fancymc.feature.gui.VanillaGuiConfig
 import net.theresa.fancymc.feature.gui.VanillaGuiFeature
 import net.theresa.fancymc.feature.gui.VanillaGuiSettings
@@ -13,7 +19,10 @@ import net.theresa.fancymc.feature.gui.options.KeyBindConflictAnalyzer
 import net.theresa.fancymc.feature.gui.options.KeyBindEntryData
 import net.theresa.fancymc.feature.gui.options.LanguageEntryData
 import net.theresa.fancymc.feature.gui.options.LanguageFilter
+import net.theresa.fancymc.feature.gui.shared.FancyDialogScreen
 import net.theresa.fancymc.feature.gui.shared.VanillaOptionBinder
+import net.theresa.fancymc.render.TextStyle
+import net.theresa.fancymc.theme.UiTheme
 import net.theresa.fancymc.feature.gui.worlds.WorldListHelper
 import net.theresa.fancymc.ui.GuiTakeoverRouter
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -214,5 +223,52 @@ class VanillaGuiTakeoverTest {
 			assertEquals(5, layout.middleRects.size)
 			assertEquals(4, layout.dockButtonRects.size)
 		}
+	}
+
+	@Test
+	fun sliderCommitFiresOnlyOnReleaseAndWrappedTextInvalidatesCacheOnMutation() {
+		var changeCount = 0
+		var commitCount = 0
+		var committedVal = -1f
+		val slider = FancySlider(
+			label = "渲染距离",
+			min = 2f,
+			max = 32f,
+			value = 12f,
+			step = 1f,
+			onChanged = { changeCount++ },
+			onCommit = { v ->
+				commitCount++
+				committedVal = v
+			},
+		)
+		slider.layout(Rect(0f, 0f, 360f, 20f))
+		val ctx = UiContext(
+			rendererOrNull = null,
+			theme = UiTheme.DARK,
+			overlays = OverlayManager(),
+			toasts = ToastManager(),
+			deltaSeconds = 0.016f,
+			mouseX = 240.0,
+			mouseY = 10.0,
+			screenWidth = 800,
+			screenHeight = 500,
+			reducedMotion = true,
+			pointerAllowed = true,
+			focusedNode = null,
+		)
+		assertTrue(slider.mouseClicked(ctx, 250.0, 10.0, UiInput.LEFT_BUTTON))
+		assertTrue(slider.mouseDragged(ctx, 280.0, 10.0, UiInput.LEFT_BUTTON, 30.0, 0.0))
+		assertEquals(0, commitCount, "拖动中途不得提前触发 onCommit 写盘")
+		assertTrue(changeCount >= 1)
+		assertTrue(slider.mouseReleased(ctx, 280.0, 10.0, UiInput.LEFT_BUTTON))
+		assertEquals(1, commitCount, "松手时应精确触发一次 onCommit")
+		assertEquals(slider.value, committedVal, 1e-4f)
+
+		val wrapped = FancyDialogScreen.WrappedTextNode("短文本", style = TextStyle.BODY)
+		val h1 = wrapped.measureHeight(180f)
+		wrapped.text = "第一行\n第二行\n第三行\n第四行"
+		val h2 = wrapped.measureHeight(180f)
+		assertTrue(h2 > h1 * 2f, "WrappedTextNode 变更文本后必须失效缓存重新折行计算高度: h1=$h1, h2=$h2")
 	}
 }

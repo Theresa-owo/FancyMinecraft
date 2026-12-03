@@ -43,6 +43,7 @@ abstract class FancyScreenBase(
 
 	protected var closing: Boolean = false
 		private set
+	private var beforeCloseDispatched: Boolean = false
 	private var blurActive: Boolean = false
 	private var latestBlurTarget: Int = 68
 	private var lastFrameNanos: Long = System.nanoTime()
@@ -68,6 +69,7 @@ abstract class FancyScreenBase(
 		super.init()
 		blurActive = true
 		closing = false
+		beforeCloseDispatched = false
 		latestBlurTarget = if (FancyConfig.blurEnabled) FancyConfig.blurStrength else 0
 		BackdropBlurManager.attachScreenBlurProvider(this)
 
@@ -82,8 +84,16 @@ abstract class FancyScreenBase(
 	}
 
 	override fun resize(width: Int, height: Int) {
-		super.resize(width, height)
+		// 仅更新逻辑尺寸并重新排布，绝不调用 super.resize() 重入 init()/onInitContent() 以防重复建线程/重置状态
+		this.width = width
+		this.height = height
 		onLayoutContent()
+	}
+
+	private fun dispatchBeforeCloseOnce() {
+		if (beforeCloseDispatched) return
+		beforeCloseDispatched = true
+		onBeforeClose()
 	}
 
 	override fun onClose() {
@@ -96,7 +106,7 @@ abstract class FancyScreenBase(
 			closing = true
 			overlays.dismissPopup()
 			openSpring.setTarget(0f)
-			onBeforeClose()
+			dispatchBeforeCloseOnce()
 		}
 	}
 
@@ -105,7 +115,7 @@ abstract class FancyScreenBase(
 		blurActive = false
 		BackdropBlurManager.detachScreenBlurProvider(this)
 		overlays.dismissPopup(immediate = true)
-		onBeforeClose()
+		dispatchBeforeCloseOnce()
 		minecraft.gui.setScreen(parentScreen)
 	}
 
@@ -251,6 +261,7 @@ abstract class FancyScreenBase(
 	}
 
 	override fun keyPressed(event: KeyEvent): Boolean {
+		if (closing) return true
 		val ctx = createInteractionContext()
 		if (overlays.keyPressed(ctx, event)) {
 			focusedNode = ctx.focusedNode
@@ -268,6 +279,7 @@ abstract class FancyScreenBase(
 	}
 
 	override fun charTyped(event: CharacterEvent): Boolean {
+		if (closing) return true
 		val ctx = createInteractionContext()
 		if (overlays.charTyped(ctx, event)) return true
 		if (onContentCharTyped(ctx, event)) {

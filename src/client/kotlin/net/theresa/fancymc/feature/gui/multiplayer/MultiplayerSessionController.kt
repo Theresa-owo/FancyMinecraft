@@ -64,7 +64,9 @@ internal class MultiplayerSessionController(
 		schedulePingsForInitialServers()
 	}
 
-	/** 每游戏刻推进局域网结果消费与 pinger 网络轮询。 */
+	private var lastServerStateFingerprint: Long = Long.MIN_VALUE
+
+	/** 每游戏刻推进局域网结果消费与 pinger 网络轮询，并感知超时/失败后的状态变化同步刷新行副标题。 */
 	fun tick() {
 		val dirtyLan = lanServerList?.takeDirtyServers()
 		if (dirtyLan != null) {
@@ -72,14 +74,41 @@ internal class MultiplayerSessionController(
 			onLanUpdated()
 		}
 		pinger.tick()
+		val fp = computeServerStateFingerprint()
+		if (fp != lastServerStateFingerprint) {
+			lastServerStateFingerprint = fp
+			onPingUpdated()
+		}
 	}
 
-	/** 离开屏幕时彻底释放全部探测连接并中断局域网监听线程，严防资源与线程泄漏。 */
+	private fun computeServerStateFingerprint(): Long {
+		val list = serverList ?: return 0L
+		var hash = 17L
+		for (i in 0 until list.size()) {
+			val s = list.get(i)
+			hash = hash * 31L + s.state().ordinal
+			hash = hash * 31L + s.ping
+			hash = hash * 31L + s.motd.string.hashCode()
+			hash = hash * 31L + s.status.string.hashCode()
+			hash = hash * 31L + s.version.string.hashCode()
+		}
+		return hash
+	}
+
+	/** 离开屏幕时彻底释放全部探测连接、复原未完成 Ping 状态并中断局域网监听线程，严防资源与线程泄漏。 */
 	fun dispose() {
 		disposed = true
 		pingGeneration.incrementAndGet()
 		stopLanDiscovery()
 		pinger.removeAll()
+		serverList?.let { list ->
+			for (i in 0 until list.size()) {
+				val server = list.get(i)
+				if (server.state() == ServerData.State.PINGING) {
+					server.setState(ServerData.State.INITIAL)
+				}
+			}
+		}
 	}
 
 	/** 强制重新载入服务器列表、重置全部服务器状态并重启局域网扫描（调用方重建行后再触发 [scheduleInitialPings]）。 */
@@ -268,6 +297,10 @@ internal class MultiplayerSessionController(
 	}
 
 	private fun startLanDiscovery() {
+		val existing = lanServerDetector
+		if (existing != null && existing.isAlive && !existing.isInterrupted && lanServerList != null) {
+			return
+		}
 		stopLanDiscovery()
 		val list = LanServerDetection.LanServerList()
 		lanServerList = list
@@ -318,10 +351,12 @@ internal class MultiplayerSessionController(
 				EventLoopGroupHolder.remote(useNativeTransport),
 			)
 		} catch (_: UnknownHostException) {
+			if (disposed || generation != pingGeneration.get()) return
 			server.setState(ServerData.State.UNREACHABLE)
 			server.motd = Component.translatable("multiplayer.status.cannot_resolve")
 			notifyPingResultOnMainThread(generation)
 		} catch (_: Exception) {
+			if (disposed || generation != pingGeneration.get()) return
 			server.setState(ServerData.State.UNREACHABLE)
 			server.motd = Component.translatable("multiplayer.status.cannot_connect")
 			notifyPingResultOnMainThread(generation)

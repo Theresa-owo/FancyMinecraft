@@ -1,10 +1,8 @@
 package net.theresa.fancymc.mixin.accessor;
 
-import net.minecraft.client.gui.screens.worldselection.CreateWorldCallback;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.WorldCreationUiState;
 import net.minecraft.world.level.WorldDataConfiguration;
-import net.minecraft.world.level.validation.DirectoryValidator;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 import org.spongepowered.asm.mixin.gen.Invoker;
@@ -17,15 +15,6 @@ public interface CreateWorldScreenAccessor {
 
 	@Accessor("onClose")
 	Runnable fancymc$getOnClose();
-
-	@Accessor("createWorldCallback")
-	CreateWorldCallback fancymc$getCreateWorldCallback();
-
-	@Accessor("packValidator")
-	DirectoryValidator fancymc$getPackValidator();
-
-	@Accessor("recreated")
-	boolean fancymc$isRecreated();
 
 	@Invoker("onCreate")
 	void fancymc$invokeOnCreate();

@@ -71,8 +71,13 @@ class FancyWorldOptionsScreen(
 			node.muted = err == null
 		}
 		footerStatusNode?.let { node ->
-			node.text = controller.statusText()
+			val nextStatus = controller.statusText()
+			val changed = node.text != nextStatus
+			node.text = nextStatus
 			node.danger = err != null
+			if (changed) {
+				onLayoutContent()
+			}
 		}
 	}
 

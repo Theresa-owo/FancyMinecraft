@@ -63,6 +63,9 @@ class FancyOptionsScreen(
 
 	private val tabScrolls = LinkedHashMap<OptionsTab, ScrollContainer>()
 	private var globalSearchScroll: ScrollContainer? = null
+	private var disposed: Boolean = false
+	private var suppressNextCharTyped: Boolean = false
+	private var optionsFlushed: Boolean = false
 
 	private val sidebar = OptionsSidebar(
 		onSelectTab = { tab -> switchTab(tab) },
@@ -108,7 +111,11 @@ class FancyOptionsScreen(
 		override fun openTelemetry() = this@FancyOptionsScreen.minecraft.gui.setScreen(TelemetryInfoScreen(this@FancyOptionsScreen, this@FancyOptionsScreen.options))
 		override fun openFancyManager() = GuiTakeoverRouter.openManagerScreen(this@FancyOptionsScreen)
 		override fun requestRebuild() = this@FancyOptionsScreen.requestRebuild()
-		override fun onLanguageApplied(code: String, displayName: String) = this@FancyOptionsScreen.requestRebuild()
+		override fun onLanguageApplied(code: String, displayName: String) {
+			if (!this@FancyOptionsScreen.disposed) {
+				this@FancyOptionsScreen.requestRebuild()
+			}
+		}
 	}
 
 	private fun requestRebuild() {
@@ -120,6 +127,9 @@ class FancyOptionsScreen(
 		else UiInput.isLeftButton(button) || UiInput.isRightButton(button) || UiInput.isBackButton(button)
 
 	override fun onInitContent() {
+		disposed = false
+		optionsFlushed = false
+		suppressNextCharTyped = false
 		syncResetAllButtonState()
 		onLayoutContent()
 		rebuildAllNow()
@@ -177,6 +187,7 @@ class FancyOptionsScreen(
 		if (q.isEmpty()) {
 			globalSearchScroll = null
 			lastSearchHitCount = 0
+			refreshTabScrollKeepingOffset(activeTab)
 			return
 		}
 		val col = Column(gap = 12f)
@@ -188,6 +199,15 @@ class FancyOptionsScreen(
 			scroll.layout(contentViewportRect)
 		}
 		globalSearchScroll = scroll
+	}
+
+	private fun refreshTabScrollKeepingOffset(tab: OptionsTab): ScrollContainer {
+		val prevOffset = tabScrolls.remove(tab)?.currentScrollOffset() ?: 0f
+		val fresh = getOrBuildTabScroll(tab)
+		if (prevOffset > 0f) {
+			fresh.restoreScrollOffset(prevOffset)
+		}
+		return fresh
 	}
 
 	private fun getOrBuildTabScroll(tab: OptionsTab): ScrollContainer =
@@ -216,6 +236,7 @@ class FancyOptionsScreen(
 			lastSearchHitCount = 0
 		}
 		if (target == activeTab) {
+			refreshTabScrollKeepingOffset(target)
 			syncResetAllButtonState()
 			return
 		}
@@ -226,7 +247,7 @@ class FancyOptionsScreen(
 		sidebar.ensureTabVisible(target)
 		pageSlideYSpring.snap(8f * dir)
 		pageSlideYSpring.setTarget(0f)
-		getOrBuildTabScroll(target)
+		refreshTabScrollKeepingOffset(target)
 		syncResetAllButtonState()
 	}
 
@@ -271,12 +292,19 @@ class FancyOptionsScreen(
 	}
 
 	override fun onBeforeClose() {
-		flushVideoAndSaveOptions()
+		flushVideoAndSaveOptionsOnce()
 	}
 
 	override fun removed() {
-		flushVideoAndSaveOptions()
+		disposed = true
+		flushVideoAndSaveOptionsOnce()
 		super.removed()
+	}
+
+	private fun flushVideoAndSaveOptionsOnce() {
+		if (optionsFlushed) return
+		optionsFlushed = true
+		flushVideoAndSaveOptions()
 	}
 
 	override fun onRenderContent(
@@ -376,12 +404,21 @@ class FancyOptionsScreen(
 	}
 
 	override fun onContentKeyPressed(ctx: UiContext, event: KeyEvent): Boolean {
-		if (keyBindController.handleRecordedKey(event)) return true
+		suppressNextCharTyped = false
+		if (keyBindController.handleRecordedKey(event)) {
+			// 吞掉 GLFW 同帧紧随发送的 charTyped，防止录制字符穿透写入顶部搜索框
+			suppressNextCharTyped = true
+			return true
+		}
 		if (topbar.keyPressed(ctx, event)) return true
 		return activeScroll().keyPressed(ctx, event)
 	}
 
 	override fun onContentCharTyped(ctx: UiContext, event: CharacterEvent): Boolean {
+		if (suppressNextCharTyped) {
+			suppressNextCharTyped = false
+			return true
+		}
 		if (keyBindController.isRecording) return true
 		if (topbar.charTyped(ctx, event)) return true
 		return activeScroll().charTyped(ctx, event)

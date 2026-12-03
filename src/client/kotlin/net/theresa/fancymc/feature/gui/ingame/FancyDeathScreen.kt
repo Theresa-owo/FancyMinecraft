@@ -6,7 +6,6 @@ import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.network.chat.CommonComponents
 import net.minecraft.network.chat.Component
-import net.theresa.fancymc.components.FancyAlertDialog
 import net.theresa.fancymc.components.FancyButton
 import net.theresa.fancymc.core.UiContext
 import net.theresa.fancymc.dsl.TextNode
@@ -39,6 +38,7 @@ class FancyDeathScreen(
 	override val dialogIconTint: Int
 		get() = ThemeManager.current.danger
 
+	private var stateInitialized: Boolean = false
 	private var delayTicker: Int = 0
 	private var respawnClicked: Boolean = false
 	private var respawnButton: FancyButton? = null
@@ -51,10 +51,13 @@ class FancyDeathScreen(
 	override fun useExitAnimation(): Boolean = false
 
 	override fun onInitContent() {
-		delayTicker = 0
-		respawnClicked = false
+		if (!stateInitialized) {
+			delayTicker = 0
+			respawnClicked = false
+			stateInitialized = true
+		}
 		super.onInitContent()
-		setActionsEnabled(false)
+		setActionsEnabled(delayTicker >= UNLOCK_DELAY_TICKS)
 	}
 
 	override fun dialogMessage(): String? {
@@ -154,20 +157,26 @@ class FancyDeathScreen(
 	}
 
 	private fun confirmExitToTitleScreen() {
-		val confirmTitle = Component.translatable("deathScreen.quit.confirm").string
-		val confirmMsg = if (hardcore) {
-			I18n.tr("fancyminecraft.gui.ingame.death.confirm_quit_hardcore")
-		} else {
-			I18n.tr("fancyminecraft.gui.ingame.death.confirm_quit_normal")
+		// 对齐原版 DeathScreen：极限模式直接返回标题屏幕；非极限模式通过标准 ConfirmScreen 主动切屏，
+		// 彻底避免从 draftReportHandled 丢弃草稿回调触发时弹窗写入后台 overlays 引发的软死锁
+		if (hardcore) {
+			exitToTitleScreen()
+			return
 		}
-		FancyAlertDialog(
-			title = confirmTitle,
-			message = confirmMsg,
-			confirmText = Component.translatable("deathScreen.titleScreen").string,
-			cancelText = CommonComponents.GUI_CANCEL.string,
-			destructive = true,
-			onConfirm = { exitToTitleScreen() },
-		).show(createInteractionContext(), owner = "death_exit_confirm")
+		val confirmScreen = net.minecraft.client.gui.screens.ConfirmScreen(
+			{ confirmed ->
+				if (confirmed) {
+					exitToTitleScreen()
+				} else {
+					minecraft.gui.setScreen(this)
+				}
+			},
+			Component.translatable("deathScreen.quit.confirm"),
+			Component.literal(I18n.tr("fancyminecraft.gui.ingame.death.confirm_quit_normal")),
+			Component.translatable("deathScreen.titleScreen"),
+			CommonComponents.GUI_CANCEL,
+		)
+		minecraft.gui.setScreen(confirmScreen)
 	}
 
 	private fun exitToTitleScreen() {

@@ -19,6 +19,9 @@ public interface PackSelectionScreenAccessor {
 	@Accessor("packDir")
 	Path fancymc$getPackDir();
 
+	@Invoker("closeWatcher")
+	void fancymc$invokeCloseWatcher();
+
 	@Invoker("copyPacks")
 	static void fancymc$invokeCopyPacks(Minecraft minecraft, List<Path> files, Path packDir) {
 		throw new AssertionError();

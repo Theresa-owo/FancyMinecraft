@@ -294,7 +294,6 @@ class FancyCreateWorldScreen(
 
 	private fun createWorldNow() {
 		uiState.onChanged()
-		lastTabByDelegate.remove(delegate)
 		accessor.`fancymc$invokeOnCreate`()
 	}
 

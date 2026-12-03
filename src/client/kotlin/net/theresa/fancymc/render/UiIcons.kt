@@ -12,7 +12,7 @@ import kotlin.math.sqrt
 /**
  * 现代桌面解析式有符号距离场（SDF）矢量图标集。
  *
- * 所有 20 枚图标均作为 `64×64` 4x SSAA 图块直接烘焙进单张 [UiMegaAtlas]，
+ * 所有 42 枚图标均作为 `64×64` 4x SSAA 图块直接烘焙进单张 [UiMegaAtlas]（预留 126 槽位），
  * 零动态小圆点、零多纹理切换、单次合批渲染。
  */
 enum class UiIcon {

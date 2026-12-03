@@ -147,6 +147,10 @@ object FancyLanguagePanel {
 			durationSeconds = 2.0f,
 		)
 		onLanguageApplied(entry.code, entry.name)
-		minecraft.reloadResourcePacks()
+		// 资源包重载为异步过程，完成后在主线程二次触发重建确保全界面切换至新语言文案
+		minecraft.reloadResourcePacks().thenRunAsync(
+			{ onLanguageApplied(entry.code, entry.name) },
+			minecraft,
+		)
 	}
 }

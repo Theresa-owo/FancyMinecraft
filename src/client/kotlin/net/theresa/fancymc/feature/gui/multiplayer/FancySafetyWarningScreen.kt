@@ -31,10 +31,14 @@ class FancySafetyWarningScreen(
 	override val dialogIconTint: Int
 		get() = ThemeManager.current.warning
 
+	private var stateInitialized: Boolean = false
 	private var skipWarning: Boolean = false
 
 	override fun onInitContent() {
-		skipWarning = minecraft.options.skipMultiplayerWarning
+		if (!stateInitialized) {
+			skipWarning = minecraft.options.skipMultiplayerWarning
+			stateInitialized = true
+		}
 		super.onInitContent()
 	}
 

@@ -41,9 +41,15 @@ class FancyEditWorldScreen(
 	private var hasCustomIcon: Boolean = checkIconPresent()
 	private var saveButton: FancyButton? = null
 	private var callbackDispatched: Boolean = false
+	private var suspendedForChildFlow: Boolean = false
 
 	/** 编辑世界由调用方 callback 负责关闭锁并切换界面，关闭时直接生效。 */
 	override fun useExitAnimation(): Boolean = false
+
+	override fun onInitContent() {
+		suspendedForChildFlow = false
+		super.onInitContent()
+	}
 
 	override fun headerSubtitle(): String = levelAccess.levelId
 
@@ -143,8 +149,10 @@ class FancyEditWorldScreen(
 	}
 
 	private fun makeBackup() {
+		suspendedForChildFlow = true
 		EditWorldScreen.makeBackupAndShowToast(levelAccess)
 			.whenCompleteAsync({ succeeded, error ->
+				suspendedForChildFlow = false
 				if (error != null) {
 					LOGGER.error("制作世界 '{}' 备份失败", levelAccess.levelId, error)
 					finishWithResult(false)
@@ -223,8 +231,12 @@ class FancyEditWorldScreen(
 	}
 
 	private fun openOptimizeConfirm() {
+		suspendedForChildFlow = true
 		val confirm = BackupConfirmScreen(
-			{ minecraft.gui.setScreen(this) },
+			{
+				suspendedForChildFlow = false
+				minecraft.gui.setScreen(this)
+			},
 			BackupConfirmScreen.Listener { backup, eraseCache ->
 				EditWorldScreen.conditionallyMakeBackupAndShowToast(backup, levelAccess)
 					.thenAcceptAsync({
@@ -238,8 +250,10 @@ class FancyEditWorldScreen(
 						if (optimize != null) {
 							// 存档锁与 callback 所有权移交给 OptimizeWorldScreen
 							callbackDispatched = true
+							suspendedForChildFlow = false
 							minecraft.gui.setScreen(optimize)
 						} else {
+							suspendedForChildFlow = false
 							toasts.push(
 								Component.translatable("selectWorld.edit.optimize").string,
 								I18n.tr("fancyminecraft.gui.worlds.optimize_failed"),
@@ -260,11 +274,21 @@ class FancyEditWorldScreen(
 	private fun finishWithResult(modified: Boolean) {
 		if (callbackDispatched) return
 		callbackDispatched = true
+		suspendedForChildFlow = false
 		callback.accept(modified)
 	}
 
 	override fun onClose() {
 		finishWithResult(false)
+	}
+
+	override fun removed() {
+		// 外部强行切屏时兜底释放 session.lock，防止存档永久锁定（不触发 callback 以免覆盖目标新屏幕）
+		if (!callbackDispatched && !suspendedForChildFlow) {
+			callbackDispatched = true
+			runCatching { levelAccess.safeClose() }
+		}
+		super.removed()
 	}
 
 	companion object {

@@ -40,8 +40,13 @@ internal class PackIconLoader {
 				val iconId = Identifier.withDefaultNamespace("pack/$sanitized/$hash/icon")
 				supplier.get().use { input ->
 					val image = NativeImage.read(input)
-					textureManager.register(iconId, DynamicTexture({ iconId.toString() }, image))
-					dynamicTextureIds.add(iconId)
+					try {
+						textureManager.register(iconId, DynamicTexture({ iconId.toString() }, image))
+						dynamicTextureIds.add(iconId)
+					} catch (t: Throwable) {
+						runCatching { image.close() }
+						throw t
+					}
 				}
 				iconId
 			}
@@ -112,9 +117,10 @@ internal class PackDirectoryWatcher private constructor(
 		private val LOGGER = LoggerFactory.getLogger("FancyMinecraft/PackWatcher")
 
 		fun create(packDir: Path): PackDirectoryWatcher? {
+			var service: WatchService? = null
 			return try {
 				Files.createDirectories(packDir)
-				val service = FileSystems.getDefault().newWatchService()
+				service = FileSystems.getDefault().newWatchService()
 				val watcher = PackDirectoryWatcher(service, packDir)
 				watcher.registerDirectory(packDir)
 				Files.newDirectoryStream(packDir).use { stream ->
@@ -126,6 +132,7 @@ internal class PackDirectoryWatcher private constructor(
 				}
 				watcher
 			} catch (e: IOException) {
+				runCatching { service?.close() }
 				LOGGER.warn("初始化资源包目录监听失败：{}", packDir, e)
 				null
 			}

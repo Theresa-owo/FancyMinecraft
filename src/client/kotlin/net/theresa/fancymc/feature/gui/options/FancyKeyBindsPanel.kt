@@ -101,10 +101,14 @@ class KeyBindCaptureController(
 
 	fun beginRecording(mapping: KeyMapping) {
 		recordingMapping = if (recordingMapping === mapping) null else mapping
+		onBindingsMutated()
 	}
 
 	fun cancelRecording() {
-		recordingMapping = null
+		if (recordingMapping != null) {
+			recordingMapping = null
+			onBindingsMutated()
+		}
 	}
 
 	fun refreshConflicts() {
@@ -380,6 +384,7 @@ class KeyBindRow(
 		if (!UiInput.isLeftButton(button) || !isInteractiveAt(ctx, mouseX, mouseY)) return false
 		val (bindRect, resetRect) = computeButtonRects()
 		if (bindRect.contains(mouseX, mouseY)) {
+			ctx.clearFocus()
 			pressingBind = true
 			return true
 		}

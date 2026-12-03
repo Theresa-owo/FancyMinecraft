@@ -23,6 +23,7 @@ class FancySlider(
 	var valueFormat: ((Float) -> String)? = null,
 	var accentColor: Int? = null,
 	var onChanged: ((Float) -> Unit)? = null,
+	var onCommit: ((Float) -> Unit)? = null,
 ) : UiNode() {
 	var value: Float = clampAndSnap(value)
 		set(v) {
@@ -180,6 +181,7 @@ class FancySlider(
 		if (!dragging) return false
 		dragging = false
 		pressed = false
+		onCommit?.invoke(value)
 		return true
 	}
 }

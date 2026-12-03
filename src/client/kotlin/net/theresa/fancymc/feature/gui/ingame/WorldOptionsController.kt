@@ -117,6 +117,9 @@ internal class WorldOptionsController(
 		initialForceGameMode = server.forceGameMode()
 		wantedForceGameMode = initialForceGameMode
 		syncDerivedMultiplayerState(server)
+		// 对齐未开局域网时的派生基线，防止刚打开界面即误报「有未保存更改」
+		initialGuestCommandAccess = wantedGuestCommandAccess
+		initialForceGameMode = wantedForceGameMode
 	}
 
 	fun onDifficultyUpdatedFromServer() {
@@ -169,6 +172,8 @@ internal class WorldOptionsController(
 			wantedForceGameMode = true
 		} else if (wantedGuestCommandAccess) {
 			wantedForceGameMode = false
+		} else {
+			wantedForceGameMode = server.forceGameMode()
 		}
 		if (!lanOn) {
 			portValid = true
